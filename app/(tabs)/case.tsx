@@ -5,7 +5,7 @@ import {supabase} from '@/lib/supabase';
 
 type Analysis={video_analysis_status?:string;video_filenames?:string[];video_observations?:{file_name?:string;timestamp:string;observation:string;visibility:string}[];image_analysis_status?:string;image_filenames?:string[];image_observations?:{file_name:string;observation:string;visibility:string}[];evidence_integrity?:{file_name:string;sha256:string;algorithm:string;scope:string}[];analysis_mode?:'official_grounded'|'editorial_preliminary';official_law_status?:string;summary:string;applicable_law:string;facts_assumed:string[];missing_evidence:string[];reasoning:string[];outcome:string;confidence:string;citations:{source_title:string;source_url:string;pinpoint:string;passage_hash:string}[];disclaimer:string};
 const MAX_FILE_BYTES=50*1024*1024;
-const allowedMime=['video/mp4','video/quicktime','video/webm','image/jpeg','image/png','image/webp'];
+const allowedMime=['video/mp4','video/quicktime','image/jpeg','image/png','image/webp'];
 function guessMime(name:string){const ext=name.toLowerCase().split('.').pop();return ext==='mp4'?'video/mp4':ext==='mov'?'video/quicktime':ext==='jpg'||ext==='jpeg'?'image/jpeg':ext==='png'?'image/png':ext==='webp'?'image/webp':''}
 export default function NewCaseScreen(){
  const [title,setTitle]=useState(''),[season,setSeason]=useState('2026/27'),[incidentType,setIncidentType]=useState('other'),[competition,setCompetition]=useState(''),[minute,setMinute]=useState(''),[context,setContext]=useState(''),[description,setDescription]=useState('');

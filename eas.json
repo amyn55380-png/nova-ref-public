@@ -12,12 +12,12 @@
       }
     },
     "production": {
-      "distribution": "internal",
+      "distribution": "store",
       "credentialsSource": "remote",
       "autoIncrement": "versionCode",
       "android": {
         "image": "latest",
-        "buildType": "apk"
+        "buildType": "app-bundle"
       }
     }
   }
