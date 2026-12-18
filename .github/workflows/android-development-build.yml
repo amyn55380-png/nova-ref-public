@@ -68,6 +68,21 @@ jobs:
           grep '^reactNativeArchitectures=' gradle.properties
           df -h .
 
+      # Embed the JS bundle so the debug APK launches without a Metro server.
+      - name: Embed JavaScript bundle in debug APK
+        working-directory: android/app
+        shell: bash
+        run: |
+          set -euo pipefail
+          if grep -Eq 'debuggableVariants[[:space:]]*=[[:space:]]*\\["debug"\\]' build.gradle; then
+            sed -i 's/debuggableVariants[[:space:]]*=[[:space:]]*\\["debug"\\]/debuggableVariants = []/' build.gradle
+          elif ! grep -Eq 'debuggableVariants[[:space:]]*=[[:space:]]*\\[\\]' build.gradle; then
+            echo "Could not safely locate React Native debuggableVariants in app/build.gradle"
+            grep -n 'debuggableVariants' build.gradle || true
+            exit 1
+          fi
+          grep -n 'debuggableVariants' build.gradle
+
       - name: Compile standalone Android APK
         working-directory: android
         shell: bash
@@ -91,6 +106,7 @@ jobs:
           mkdir -p dist
           cp "$APK_PATH" dist/NOVA-REF-android-development.apk
           test -s dist/NOVA-REF-android-development.apk
+          unzip -l dist/NOVA-REF-android-development.apk | grep -q 'assets/index.android.bundle' || { echo 'APK is missing the embedded JavaScript bundle; it is not standalone.'; exit 1; }
           ls -lh dist/NOVA-REF-android-development.apk
 
       - name: Upload Android build diagnostics
