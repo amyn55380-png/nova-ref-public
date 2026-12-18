@@ -1,0 +1,22 @@
+name: NOVA REF runner diagnostic
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nova-ref-runner-diagnostic-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  runner-smoke-test:
+    name: Verify GitHub-hosted runner allocation
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Confirm runner started
+        run: |
+          echo "NOVA REF runner diagnostic started."
+          echo "Runner OS: $RUNNER_OS"
+          echo "Runner architecture: $RUNNER_ARCH"
+          echo "This job intentionally uses no checkout, secrets, or third-party actions."
