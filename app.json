@@ -13,8 +13,7 @@
         {
           "photosPermission": "NOVA REF needs access to select match evidence you choose to upload."
         }
-      ],
-      "./plugins/withNovaRefAndroidReleaseSigning"
+      ]
     ],
     "ios": {
       "supportsTablet": true,
