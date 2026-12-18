@@ -1,0 +1,111 @@
+name: NOVA REF standalone Android APK
+
+on:
+  push:
+    branches: [main, nova-ref-v2-bootstrap, nova-ref-v4-free-first]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never cancel an active Gradle compilation when a new commit arrives.
+# GitHub keeps one running and the newest pending run for this branch.
+concurrency:
+  group: nova-ref-android-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  android-development-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out NOVA REF
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Prepare Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "Android sdkmanager was not found on the hosted runner."
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;27.1.12297006"
+
+      - name: Install project dependencies
+        run: npm install
+
+      - name: Generate clean native Android project
+        run: npx expo prebuild --clean --platform android
+
+      # A phone-first development APK only needs the modern 64-bit ARM ABI.
+      # Limiting native builds avoids exhausting GitHub's free runner disk.
+      - name: Limit native build to Android phones
+        working-directory: android
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! grep -q '^reactNativeArchitectures=' gradle.properties; then
+            printf '\nreactNativeArchitectures=arm64-v8a\n' >> gradle.properties
+          else
+            sed -i 's/^reactNativeArchitectures=.*/reactNativeArchitectures=arm64-v8a/' gradle.properties
+          fi
+          echo 'Configured React Native architectures:'
+          grep '^reactNativeArchitectures=' gradle.properties
+          df -h .
+
+      - name: Compile standalone Android APK
+        working-directory: android
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew assembleDebug --no-daemon --stacktrace --max-workers=2 2>&1 | tee ../gradle-build.log
+
+      - name: Locate and stage installable APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Searching generated Android APKs..."
+          find android/app/build/outputs -type f -name '*.apk' -print
+          APK_PATH="$(find android/app/build/outputs -type f -name '*.apk' -print -quit)"
+          if [ -z "$APK_PATH" ]; then
+            echo "Gradle completed but no APK file was found."
+            echo "Available build outputs:"
+            find android/app/build/outputs -maxdepth 5 -type f -print || true
+            exit 1
+          fi
+          mkdir -p dist
+          cp "$APK_PATH" dist/NOVA-REF-android-development.apk
+          test -s dist/NOVA-REF-android-development.apk
+          ls -lh dist/NOVA-REF-android-development.apk
+
+      - name: Upload Android build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-ref-android-build-diagnostics
+          path: gradle-build.log
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload standalone installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-ref-android-standalone-apk
+          path: dist/NOVA-REF-android-development.apk
+          if-no-files-found: error
+          retention-days: 7
