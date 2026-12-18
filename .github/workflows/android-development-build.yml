@@ -2,7 +2,7 @@ name: NOVA REF standalone Android APK
 
 on:
   push:
-    branches: [main, nova-ref-v2-bootstrap, nova-ref-v4-free-first]
+    branches: [main, nova-ref-v2-bootstrap, nova-ref-v4-free-first, fix/android-debug-embedded-bundle]
   workflow_dispatch:
 
 permissions:
