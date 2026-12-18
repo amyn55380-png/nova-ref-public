@@ -1,0 +1,18 @@
+# Dependencies and generated native builds
+node_modules/
+.expo/
+dist/
+web-build/
+android/
+ios/
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+credentials.json
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+android/app/keystores/
