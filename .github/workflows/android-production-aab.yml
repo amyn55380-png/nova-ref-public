@@ -78,7 +78,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          npx expo-modules-autolinking resolve --platform android > /tmp/nova-ref-autolinking.json 2>/tmp/nova-ref-autolinking.stderr
+          npx expo-modules-autolinking resolve --platform android --json > /tmp/nova-ref-autolinking.json 2>/tmp/nova-ref-autolinking.stderr
           node -e 'const fs=require("fs"); const s=fs.readFileSync("/tmp/nova-ref-autolinking.json","utf8"); const parsed=JSON.parse(s); if (!parsed || !Array.isArray(parsed.modules)) throw new Error("Autolinking JSON does not contain the expected modules array"); console.log("Autolinking JSON valid; resolved modules: "+parsed.modules.length);'
           if [ -s /tmp/nova-ref-autolinking.stderr ]; then
             echo "Autolinking diagnostic stderr (non-fatal):"
