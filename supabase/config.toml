@@ -1,0 +1,2 @@
+[functions.analyze-case]
+verify_jwt = false # The function validates user JWTs itself and separately authenticates the private Vault-backed queue worker
