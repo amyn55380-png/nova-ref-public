@@ -1,0 +1,343 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
+
+const CONSENT_VERSION = "nova-ref-google-gemini-evidence-v3";
+const MAX_BYTES = 50 * 1024 * 1024;
+const MODEL_DEFAULT = "gemini-3.8-flash";
+
+async function fetchGeminiWithRetry(url: string, init: RequestInit, maxAttempts = 4): Promise<Response> {
+  let lastResponse: Response | null = null;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const response = await fetch(url, init);
+    if (response.ok || ![429, 500, 502, 503, 504].includes(response.status)) return response;
+    lastResponse = response;
+    const retryAfter = response.headers.get("retry-after");
+    // A quota 429 without Retry-After is usually a hard quota gate; do not burn more requests.
+    if (response.status === 429 && !retryAfter) return response;
+    if (attempt < maxAttempts - 1) {
+      const seconds = Number(retryAfter);
+      const delayMs = Number.isFinite(seconds) && seconds > 0
+        ? Math.min(seconds * 1000, 10000)
+        : Math.min(1000 * (2 ** attempt), 8000);
+      await new Promise(resolve => setTimeout(resolve, delayMs));
+    }
+  }
+  return lastResponse!;
+}
+
+Deno.serve(async (req: Request) => {
+  const requestId = crypto.randomUUID();
+  const origin = req.headers.get("Origin");
+  const allowedOrigins = (Deno.env.get("ALLOWED_ORIGIN") ?? "*").split(",").map(v => v.trim()).filter(Boolean);
+  const cors: Record<string,string> = {
+    "Access-Control-Allow-Headers": "authorization, apikey, x-client-info, content-type, x-request-id",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Max-Age": "86400",
+    "Access-Control-Expose-Headers": "X-Request-Id",
+    "Vary": "Origin"
+  };
+  if (origin && allowedOrigins.includes("*")) cors["Access-Control-Allow-Origin"] = "*";
+  else if (origin && allowedOrigins.includes(origin)) cors["Access-Control-Allow-Origin"] = origin;
+
+  const respond = (body: Record<string,unknown>, status = 200) =>
+    new Response(JSON.stringify({...body, request_id: requestId}), {
+      status, headers: {...cors, "Content-Type":"application/json", "Cache-Control":"no-store", "X-Request-Id":requestId}
+    });
+
+  if (req.method === "OPTIONS") return new Response(null,{status:204,headers:cors});
+  if (req.method !== "POST") return respond({error:"Method not allowed"},405);
+
+  const authHeader = req.headers.get("Authorization");
+  if (!authHeader?.startsWith("Bearer ")) return respond({error:"Unauthorized"},401);
+
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const geminiKey = Deno.env.get("GEMINI_API_KEY");
+  const model = Deno.env.get("GEMINI_MODEL") ?? MODEL_DEFAULT;
+  if (!supabaseUrl || !anonKey || !serviceKey || !geminiKey) {
+    return respond({error:"Server configuration incomplete. Set SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY and GEMINI_API_KEY as Edge Function secrets."},503);
+  }
+
+  const userClient = createClient(supabaseUrl, anonKey, {
+    global:{headers:{Authorization:authHeader}},
+    auth:{persistSession:false,autoRefreshToken:false}
+  });
+  const {data:userData,error:userError} = await userClient.auth.getUser();
+  if (userError || !userData.user) return respond({error:"Unauthorized"},401);
+  const userMetadata = userData.user.user_metadata ?? {};
+  if (userMetadata.age_confirmed_18_plus !== true || userMetadata.professional_use_confirmed !== true) {
+    return respond({error:"Your account must record 18+ age confirmation and professional/business refereeing use before Gemini API access."},403);
+  }
+  const userId = userData.user.id;
+  const admin = createClient(supabaseUrl, serviceKey, {auth:{persistSession:false,autoRefreshToken:false}});
+
+  let temporaryGeminiFiles: string[] = [];
+  let runId: string | null = null;
+  try {
+    const body = await req.json().catch(()=>null);
+    if (body?.consent_to_google_gemini !== true) return respond({error:"Explicit Gemini processing consent is required."},403);
+    if (body?.age_confirmed_18_plus !== true || body?.professional_use_confirmed !== true) return respond({error:"Gemini API access requires an 18+ user and professional or business refereeing use."},403);
+    if (body?.probe_only === true) {
+      const probeResponse = await fetchGeminiWithRetry("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent", {
+        method:"POST",
+        headers:{"Content-Type":"application/json","x-goog-api-key":geminiKey},
+        body:JSON.stringify({contents:[{role:"user",parts:[{text:"Reply with READY only."}]}],generationConfig:{maxOutputTokens:8}})
+      });
+      if (!probeResponse.ok) {
+        const providerBody = await probeResponse.json().catch(()=>({}));
+        const providerMessage = String(providerBody?.error?.message ?? "Gemini provider rejected the readiness request.").slice(0,300);
+        return respond({ok:false,model_accessible:false,model,provider_status:probeResponse.status,provider_message:providerMessage},502);
+      }
+      return respond({ok:true,model_accessible:true,model},200);
+    }
+    if (body?.consent_to_google_gemini !== true) return respond({error:"Explicit Gemini processing consent is required."},403);
+    if (body?.age_confirmed_18_plus !== true || body?.professional_use_confirmed !== true) return respond({error:"Gemini API access requires an 18+ user and professional or business refereeing use."},403);
+    const caseId = body?.case_id;
+    if (typeof caseId !== "string" || !/^[0-9a-f-]{36}$/i.test(caseId)) return respond({error:"Invalid case_id"},400);
+    if (body?.consent_to_google_gemini !== true) return respond({error:"Explicit consent_to_google_gemini=true is required before sending evidence to Google Gemini."},403);
+
+    const {data:caseRow,error:caseError} = await admin.from("referee_cases")
+      .select("id,created_by,title,competition,minute,incident_description,match_context,status")
+      .eq("id",caseId).eq("created_by",userId).single();
+    if (caseError || !caseRow) return respond({error:"Case not found"},404);
+
+    const consentAt = new Date().toISOString();
+    const {error:consentError} = await admin.from("referee_cases")
+      .update({ai_processing_consent_at:consentAt,ai_processing_consent_version:CONSENT_VERSION})
+      .eq("id",caseId).eq("created_by",userId);
+    if (consentError) return respond({error:"Could not persist AI processing consent"},500);
+
+    // Recover runs abandoned by a platform timeout before enforcing the one-active-run-per-case constraint.
+    const staleBefore = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+    const {error:staleRunError} = await admin.from("analysis_runs")
+      .update({status:"failed",error_code:"stale_run_recovered_after_timeout",finished_at:consentAt,updated_at:consentAt})
+      .eq("case_id",caseId).eq("user_id",userId).eq("status","processing")
+      .lt("started_at",staleBefore);
+    if (staleRunError) return respond({error:"Could not recover a stale analysis run safely."},500);
+
+    const {data:run,error:runError} = await admin.from("analysis_runs")
+      .insert({case_id:caseId,user_id:userId,status:"processing",model,prompt_version:"nova-ref-evidence-fusion-v5",started_at:consentAt})
+      .select("id").single();
+    if (runError || !run) return respond({error:runError?.code==="23505"?"An analysis is already running for this case.":"Could not register analysis run."},runError?.code==="23505"?409:500);
+    runId = run.id;
+
+    const {data:evidence,error:evidenceError} = await admin.from("case_evidence")
+      .select("id,storage_path,original_filename,mime_type,size_bytes")
+      .eq("case_id",caseId).eq("created_by",userId).order("created_at",{ascending:true});
+    if (evidenceError) throw new Error("Could not load private evidence metadata.");
+    if (!evidence?.length) throw new Error("No uploaded evidence is attached to this case.");
+    if (evidence.length > 4) throw new Error("A maximum of four evidence files can be analyzed per case.");
+    const totalBytes = evidence.reduce((sum,e)=>sum+Number(e.size_bytes??0),0);
+    if (totalBytes > MAX_BYTES) throw new Error("Combined evidence exceeds the 50 MB analysis limit. Compress the videos and retry.");
+
+    const passagesResult = await admin.from("official_source_passages")
+      .select("id,source_id,law_number,section_ref,page_number,language,passage_text,official_sources!inner(publisher,title,canonical_url,edition,is_active,content_rights_status,ingestion_status)")
+      .eq("is_verified",true).eq("official_sources.is_active",true);
+    if (passagesResult.error) throw new Error("Could not load verified official law passages.");
+    // An active source is not sufficient: legal text is usable only when rights and ingestion status are explicitly cleared.
+    const passages = (passagesResult.data ?? []).filter((p:any)=>{
+      const source = Array.isArray(p.official_sources) ? p.official_sources[0] : p.official_sources;
+      return !!source &&
+        ["licensed","public_domain","authorized_api"].includes(String(source.content_rights_status ?? "")) &&
+        source.ingestion_status === "ready";
+    });
+    const sourceSnapshot = passages.map((p:any)=>{
+      const source = Array.isArray(p.official_sources) ? p.official_sources[0] : p.official_sources;
+      return {
+        passage_id:p.id,source_id:p.source_id,law_number:p.law_number,section_ref:p.section_ref,
+        page_number:p.page_number,language:p.language,passage_text:p.passage_text,source
+      };
+    });
+    const evidenceParts: Record<string,unknown>[] = [];
+    const evidenceDetails: Record<string,unknown>[] = [];
+    let downloadedBytes = 0;
+
+    for (const item of evidence) {
+      if (!["video/mp4","video/quicktime","video/webm","image/jpeg","image/png","image/webp"].includes(item.mime_type)) continue;
+      const {data:blob,error:downloadError} = await admin.storage.from("case-evidence").download(item.storage_path);
+      if (downloadError || !blob) throw new Error("Could not retrieve evidence from private storage.");
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      downloadedBytes += bytes.byteLength;
+      if (downloadedBytes > MAX_BYTES) throw new Error("Downloaded evidence exceeds the 50 MB analysis limit.");
+      const hashBuffer = await crypto.subtle.digest("SHA-256",bytes);
+      const sha256 = Array.from(new Uint8Array(hashBuffer)).map(v=>v.toString(16).padStart(2,"0")).join("");
+      await admin.from("case_evidence").update({sha256_hash:sha256,hashed_at:new Date().toISOString()}).eq("id",item.id).eq("created_by",userId);
+
+      const init = await fetch("https://generativelanguage.googleapis.com/upload/v1beta/files",{
+        method:"POST",
+        headers:{
+          "x-goog-api-key":geminiKey,
+          "X-Goog-Upload-Protocol":"resumable",
+          "X-Goog-Upload-Command":"start",
+          "X-Goog-Upload-Header-Content-Length":String(bytes.byteLength),
+          "X-Goog-Upload-Header-Content-Type":item.mime_type,
+          "Content-Type":"application/json"
+        },
+        body:JSON.stringify({file:{display_name:"nova-ref-"+caseId+"-"+item.id}})
+      });
+      if (!init.ok) throw new Error("Gemini evidence upload initialization failed (HTTP "+init.status+").");
+      const uploadUrl = init.headers.get("x-goog-upload-url");
+      if (!uploadUrl) throw new Error("Gemini did not return a resumable upload URL.");
+      const uploaded = await fetch(uploadUrl,{
+        method:"POST",
+        headers:{"Content-Length":String(bytes.byteLength),"X-Goog-Upload-Offset":"0","X-Goog-Upload-Command":"upload, finalize"},
+        body:bytes
+      });
+      if (!uploaded.ok) throw new Error("Gemini evidence upload failed (HTTP "+uploaded.status+").");
+      const uploadJson = await uploaded.json();
+      const file = uploadJson.file ?? uploadJson;
+      const fileName = String(file.name ?? "");
+      if (!fileName || !file.uri) throw new Error("Gemini returned incomplete file metadata.");
+      temporaryGeminiFiles.push(fileName);
+      let state = String(file.state ?? "");
+      for (let attempt=0; state!=="ACTIVE" && state!=="FAILED" && attempt<10; attempt++) {
+        await new Promise(resolve=>setTimeout(resolve,3000));
+        const status = await fetch("https://generativelanguage.googleapis.com/v1beta/"+fileName,{headers:{"x-goog-api-key":geminiKey}});
+        if (!status.ok) throw new Error("Could not verify Gemini file processing status.");
+        const meta = await status.json();
+        state = String(meta.state ?? "");
+        if (state==="FAILED") throw new Error("Gemini could not process one of the evidence files.");
+        if (state==="ACTIVE") {file.uri=meta.uri;file.mimeType=meta.mimeType ?? item.mime_type;}
+      }
+      if (state!=="ACTIVE") throw new Error("Gemini file processing timed out. Try a shorter clip.");
+      const part:Record<string,unknown> = {fileData:{mimeType:file.mimeType ?? item.mime_type,fileUri:file.uri}};
+      if (item.mime_type.startsWith("video/")) part.videoMetadata = {fps:2.0};
+      evidenceParts.push(part);
+      evidenceDetails.push({
+        evidence_id:item.id,file_name:item.original_filename,mime_type:item.mime_type,size_bytes:bytes.byteLength,
+        sha256,integrity_note:"SHA-256 fingerprint of bytes read from NOVA REF private storage; this does not independently prove original capture authenticity."
+      });
+    }
+    if (!evidenceParts.length) throw new Error("No supported evidence files were available for analysis.");
+
+    const analysisMode = sourceSnapshot.length ? "official_grounded" : "editorial_preliminary";
+    const prompt = [
+      "You are NOVA REF, an evidence-led football refereeing video analysis assistant.",
+      "Analyze the attached match video(s) and/or images. Treat different videos as separate camera views unless synchronization is clearly proven. Never invent timestamps, player identity, ball contact, offside lines, laws, sources, or referee communications.",
+      "Separate directly visible evidence, user-reported context, assumptions, missing evidence, technical reasoning, and official-law reasoning.",
+      "Official-law statements may only cite the supplied verified official passages. If none are supplied, state that the applicable official law text was unavailable and give only a preliminary editorial assessment.",
+      "Do not claim VAR-grade frame accuracy or geometric offside measurement from ordinary footage. Explain camera angle, frame sampling, occlusion, and resolution limitations. Do not issue an official referee decision.",
+      "Return valid JSON with keys summary_ar, summary_en, technical_analysis_ar, technical_analysis_en, geometry_analysis_ar, geometry_analysis_en, offside_analysis_ar, offside_analysis_en, legal_analysis_ar, legal_analysis_en, correct_restart_ar, correct_restart_en, key_moment_timestamp, camera_limitations_ar, camera_limitations_en, uncertainty_ar, uncertainty_en, applicable_law_ar, applicable_law_en, video_observations (array of file_name,timestamp,observation,visibility), image_observations (array), facts_assumed (array), missing_evidence (array), reasoning_ar (array), reasoning_en (array), outcome_ar, outcome_en, confidence (low|medium|high), citations (array of passage_id,law_number,section_ref,page_number), disclaimer_ar, disclaimer_en.",
+      "For geometry and offside, state only what the actual footage supports. If the camera angle, frame rate, calibration, or visibility cannot support a defensible measurement, explicitly say measurement is unavailable; never invent coordinates, lines, distances, or frame-accurate timestamps.",
+      "For each video observation, use a timestamp only when it can be read from the video timeline; otherwise set timestamp to 'غير محدد / unavailable'.",
+      "For legal citations, return the exact passage_id from the supplied verified passage list. Never construct a law number, section, page, title, or URL from memory.",
+      analysisMode==="editorial_preliminary" ? "No verified official law passages are supplied. Confidence must be low; citations must be empty; outcome must be marked preliminary." : "Cite only the exact supplied verified official passages.",
+      "CASE CONTEXT: "+JSON.stringify({title:caseRow.title,competition:caseRow.competition,minute:caseRow.minute,match_context:caseRow.match_context,incident_description:caseRow.incident_description}),
+      "VERIFIED OFFICIAL PASSAGES: "+JSON.stringify(sourceSnapshot),
+      "EVIDENCE METADATA: "+JSON.stringify(evidenceDetails)
+    ].join("\n\n");
+
+    const generation = await fetchGeminiWithRetry("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","x-goog-api-key":geminiKey},
+      body:JSON.stringify({contents:[{role:"user",parts:[...evidenceParts,{text:prompt}]}],generationConfig:{responseMimeType:"application/json",temperature:0.1}})
+    });
+    if (!generation.ok) {
+      const detail = (await generation.text()).slice(0,500);
+      throw new Error("Gemini analysis request failed (HTTP "+generation.status+"): "+detail);
+    }
+    const generated = await generation.json();
+    const raw = generated?.candidates?.[0]?.content?.parts?.map((p:any)=>p.text??"").join("");
+    if (!raw) throw new Error("Gemini returned no analysis text.");
+    let result:Record<string,any>;
+    try {result=JSON.parse(raw);} catch { throw new Error("Gemini response was not valid JSON.");}
+    for (const key of ["summary_ar","summary_en","outcome_ar","outcome_en"]) {
+      if (typeof result[key] !== "string") throw new Error("Gemini response schema validation failed.");
+    }
+    if (!Array.isArray(result.video_observations)) result.video_observations=[];
+    if (!Array.isArray(result.image_observations)) result.image_observations=[];
+    if (!Array.isArray(result.missing_evidence)) result.missing_evidence=[];
+    if (!Array.isArray(result.reasoning_ar)) result.reasoning_ar=[];
+    if (!Array.isArray(result.reasoning_en)) result.reasoning_en=[];
+    if (!Array.isArray(result.facts_assumed)) result.facts_assumed=[];
+    if (!Array.isArray(result.citations)) result.citations=[];
+    if (!["low","medium","high"].includes(result.confidence)) result.confidence="low";
+    if (!sourceSnapshot.length) {
+      result.confidence="low";
+      result.citations=[];
+      result.analysis_mode="editorial_preliminary";
+      result.official_law_status="no_verified_official_passages";
+      result.outcome_ar="نتيجة أولية غير رسمية؛ لم يتوفر نص قانون رسمي موثّق لهذه الواقعة.";
+      result.outcome_en="Preliminary, non-official assessment; no verified official law passage was available.";
+    } else {
+      result.analysis_mode="official_grounded";
+      result.official_law_status="verified_passages_supplied";
+    }
+    result.summary=result.summary_ar;
+    result.applicable_law=result.applicable_law_ar ?? "لم يتوفر نص قانون رسمي موثّق.";
+    result.technical_analysis=result.technical_analysis_ar ?? "لم تتوفر أدلة كافية لإجراء تحليل فني تفصيلي.";
+    result.geometry_analysis=result.geometry_analysis_ar ?? "لا يمكن إجراء قياس هندسي موثوق من الأدلة المتاحة.";
+    result.offside_analysis=result.offside_analysis_ar ?? "لم تتوفر أدلة هندسية كافية لإثبات أو نفي التسلل.";
+    result.legal_analysis=result.legal_analysis_ar ?? "لم يتوفر نص قانون رسمي موثّق.";
+    result.correct_restart=result.correct_restart_ar ?? "غير محدد من الأدلة المتاحة.";
+    result.key_moment=result.key_moment_timestamp ?? "غير محدد";
+    result.camera_limitations=result.camera_limitations_ar ?? "لم يتم تحديد قيود الكاميرا.";
+    result.uncertainty=result.uncertainty_ar ?? "لا يمكن تحديد مستوى عدم اليقين بدقة من البيانات المتاحة.";
+    result.reasoning=result.reasoning_ar;
+    result.outcome=result.outcome_ar;
+    result.disclaimer=result.disclaimer_ar;
+    // Expose media processing status from files actually sent to the model.
+    const processedVideos = evidenceDetails.filter((item:any)=>String(item.mime_type).startsWith("video/"));
+    result.video_analysis_status = processedVideos.length ? "video_processed" : "no_video";
+    result.video_filenames = processedVideos.map((item:any)=>item.file_name);
+    result.image_analysis_status = evidenceDetails.some((item:any)=>String(item.mime_type).startsWith("image/")) ? "images_processed" : "no_images";
+    result.image_filenames = evidenceDetails.filter((item:any)=>String(item.mime_type).startsWith("image/")).map((item:any)=>item.file_name);
+    // Model-generated citations are untrusted: accept only exact passage IDs from the verified source snapshot.
+    const verifiedPassages = new Map(sourceSnapshot.map((p:any)=>[String(p.passage_id),p]));
+    result.citations = (Array.isArray(result.citations) ? result.citations : []).flatMap((citation:any)=>{
+      if (!citation || typeof citation.passage_id !== "string") return [];
+      const passage:any = verifiedPassages.get(citation.passage_id);
+      if (!passage) return [];
+      return [{
+        passage_id: passage.passage_id,
+        law_number: passage.law_number,
+        section_ref: passage.section_ref,
+        page_number: passage.page_number,
+        source_title: passage.source?.title ?? "IFAB official source",
+        source_url: passage.source?.canonical_url ?? "",
+        pinpoint: [passage.law_number ? "Law "+passage.law_number : "", passage.section_ref ?? "", passage.page_number ? "p. "+passage.page_number : ""].filter(Boolean).join(" · ")
+      }];
+    });
+    if (!sourceSnapshot.length) {
+      result.legal_analysis_ar = "لا يتوفر نص قانون رسمي موثّق ومسموح باستخدامه لهذه الواقعة.";
+      result.legal_analysis_en = "No verified and permitted official law text is available for this incident.";
+      result.legal_analysis = result.legal_analysis_ar;
+      result.applicable_law = result.legal_analysis_ar;
+    }
+    result.evidence_integrity=evidenceDetails;
+    result.model=model;
+    result.prompt_version="nova-ref-evidence-fusion-v5";
+    result.disclaimer_ar="تحليل مساعد وليس قرارًا تحكيميًا رسميًا. يجب مراجعة الأدلة بصريًا بواسطة مختص.";
+    result.disclaimer_en="Advisory analysis, not an official referee decision. A qualified reviewer should inspect the evidence.";
+
+    const {error:analysisSaveError} = await admin.from("case_analyses").insert({
+      case_id:caseId,created_by:userId,model,prompt_version:"nova-ref-evidence-fusion-v5",
+      result,source_snapshot:sourceSnapshot
+    });
+    if (analysisSaveError) throw new Error("Analysis generated but could not be saved.");
+    const {data:lastReport,error:lastReportError} = await admin.from("case_reports")
+      .select("report_version").eq("case_id",caseId).order("report_version",{ascending:false}).limit(1).maybeSingle();
+    if (lastReportError) throw new Error("Could not determine report version.");
+    const version = (lastReport?.report_version ?? 0)+1;
+    const {error:reportError} = await admin.from("case_reports").insert({
+      case_id:caseId,user_id:userId,report_version:version,report_json:result,
+      model_name:model,knowledge_chunk_ids:sourceSnapshot.map((p:any)=>p.passage_id)
+    });
+    if (reportError) throw new Error("Analysis saved, but report persistence failed.");
+    await admin.from("referee_cases").update({status:"analyzed"}).eq("id",caseId).eq("created_by",userId);
+    await admin.from("case_audit_log").insert({
+      case_id:caseId,actor_id:userId,action:"analysis_generated",
+      details:{model,prompt_version:"nova-ref-evidence-fusion-v5",analysis_mode:analysisMode,evidence_count:evidenceDetails.length,consent_version:CONSENT_VERSION}
+    });
+    await admin.from("analysis_runs").update({status:"succeeded",finished_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",runId);
+    return respond({ok:true,run_id:runId,analysis:result,analysis_mode:analysisMode,evidence_processed_count:evidenceDetails.length,verified_passage_count:sourceSnapshot.length},200);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unexpected analysis failure.";
+    if (runId) await admin.from("analysis_runs").update({status:"failed",error_code:message.slice(0,180),finished_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",runId);
+    return respond({error:message},500);
+  } finally {
+    for (const fileName of temporaryGeminiFiles) {
+      try { await fetch("https://generativelanguage.googleapis.com/v1beta/"+fileName,{method:"DELETE",headers:{"x-goog-api-key":geminiKey}}); } catch {}
+    }
+  }
+});
