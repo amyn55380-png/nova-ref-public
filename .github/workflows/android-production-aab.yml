@@ -2,9 +2,11 @@ name: NOVA REF Android Production AAB
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: nova-ref-android-production
@@ -55,8 +57,35 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;27.1.12297006"
 
-      - name: Install project dependencies
-        run: npm install
+      - name: Resolve and lock npm dependency tree
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ ! -f package-lock.json ]; then
+            echo "No lockfile exists; generating a reproducible npm lockfile from package.json."
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+            npm ci --no-audit --no-fund
+            gh api --method PUT "repos/${GITHUB_REPOSITORY}/contents/package-lock.json" \
+              -f message="chore: add reproducible npm lockfile" \
+              -f branch="${GITHUB_REF_NAME}" \
+              -f content="$(cat package-lock.json)" >/dev/null
+          else
+            npm ci --no-audit --no-fund
+          fi
+          node -e 'const p=require("./package.json"); for (const n of ["expo","react","react-native","expo-router"]) console.log(n+": declared="+p.dependencies[n]+", installed="+require(n+"/package.json").version); console.log("expo-modules-autolinking:",require("expo-modules-autolinking/package.json").version); console.log("expo-modules-core:",require("expo-modules-core/package.json").version);'
+
+      - name: Diagnose Expo Android autolinking JSON output
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx expo-modules-autolinking resolve --platform android > /tmp/nova-ref-autolinking.json 2>/tmp/nova-ref-autolinking.stderr
+          node -e 'const fs=require("fs"); const s=fs.readFileSync("/tmp/nova-ref-autolinking.json","utf8"); const parsed=JSON.parse(s); if (!parsed || !Array.isArray(parsed.modules)) throw new Error("Autolinking JSON does not contain the expected modules array"); console.log("Autolinking JSON valid; resolved modules: "+parsed.modules.length);'
+          if [ -s /tmp/nova-ref-autolinking.stderr ]; then
+            echo "Autolinking diagnostic stderr (non-fatal):"
+            sed -n '1,80p' /tmp/nova-ref-autolinking.stderr
+          fi
 
       - name: Generate production Android project
         run: npx expo prebuild --clean --platform android
