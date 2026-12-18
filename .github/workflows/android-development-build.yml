@@ -2,7 +2,7 @@ name: NOVA REF standalone Android APK
 
 on:
   push:
-    branches: [main, nova-ref-v2-bootstrap, nova-ref-v4-free-first]
+    branches: [main, nova-ref-v2-bootstrap, nova-ref-v4-free-first, fix/android-debug-embedded-bundle]
   workflow_dispatch:
 
 permissions:
@@ -52,8 +52,7 @@ jobs:
       - name: Generate clean native Android project
         run: npx expo prebuild --clean --platform android
 
-      # A phone-first development APK only needs the modern 64-bit ARM ABI.
-      # Limiting native builds avoids exhausting GitHub's free runner disk.
+      # A phone-first standalone APK needs its JavaScript bundle embedded.
       - name: Limit native build to Android phones
         working-directory: android
         shell: bash
@@ -67,6 +66,31 @@ jobs:
           echo 'Configured React Native architectures:'
           grep '^reactNativeArchitectures=' gradle.properties
           df -h .
+
+      # React Native defaults to treating debug variants as Metro-dependent.
+      # Insert/replace the setting in the generated react {} block so the APK
+      # contains assets/index.android.bundle and can launch without Metro.
+      - name: Embed JavaScript bundle in standalone debug APK
+        working-directory: android/app
+        shell: bash
+        run: |
+          set -euo pipefail
+          if grep -Eq '^[[:space:]]*debuggableVariants[[:space:]]*=' build.gradle; then
+            sed -i -E 's|^[[:space:]]*debuggableVariants[[:space:]]*=.*$|    debuggableVariants = []|' build.gradle
+          else
+            awk '
+              /^[[:space:]]*react[[:space:]]*\{/ && !inserted {
+                print
+                print "    debuggableVariants = []"
+                inserted = 1
+                next
+              }
+              { print }
+              END { if (!inserted) exit 1 }
+            ' build.gradle > build.gradle.tmp
+            mv build.gradle.tmp build.gradle
+          fi
+          grep -n 'debuggableVariants' build.gradle
 
       - name: Compile standalone Android APK
         working-directory: android
@@ -91,6 +115,7 @@ jobs:
           mkdir -p dist
           cp "$APK_PATH" dist/NOVA-REF-android-development.apk
           test -s dist/NOVA-REF-android-development.apk
+          unzip -l dist/NOVA-REF-android-development.apk | grep -q 'assets/index.android.bundle' || { echo 'APK is missing the embedded JavaScript bundle; it is not standalone.'; exit 1; }
           ls -lh dist/NOVA-REF-android-development.apk
 
       - name: Upload Android build diagnostics
