@@ -67,10 +67,8 @@ jobs:
             echo "No lockfile exists; generating a reproducible npm lockfile from package.json."
             npm install --package-lock-only --ignore-scripts --no-audit --no-fund
             npm ci --no-audit --no-fund
-            gh api --method PUT "repos/${GITHUB_REPOSITORY}/contents/package-lock.json" \
-              -f message="chore: add reproducible npm lockfile" \
-              -f branch="${GITHUB_REF_NAME}" \
-              -f content="$(cat package-lock.json)" >/dev/null
+            node -e 'const fs=require("fs"); const body={message:"chore: add reproducible npm lockfile",branch:process.env.GITHUB_REF_NAME,content:fs.readFileSync("package-lock.json").toString("base64")}; process.stdout.write(JSON.stringify(body));' \
+              | gh api --method PUT "repos/${GITHUB_REPOSITORY}/contents/package-lock.json" --input - >/dev/null
           else
             npm ci --no-audit --no-fund
           fi
