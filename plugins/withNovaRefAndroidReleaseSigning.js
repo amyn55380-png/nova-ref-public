@@ -14,10 +14,10 @@ module.exports = function withNovaRefAndroidReleaseSigning(config) {
         /signingConfigs\s*\{/,
         `signingConfigs {
         novaRefUploadSigning {
-            def uploadStoreFile = project.findProperty("NOVA_UPLOAD_STORE_FILE")
-            def uploadStorePassword = project.findProperty("NOVA_UPLOAD_STORE_PASSWORD")
-            def uploadKeyAlias = project.findProperty("NOVA_UPLOAD_KEY_ALIAS")
-            def uploadKeyPassword = project.findProperty("NOVA_UPLOAD_KEY_PASSWORD")
+            def uploadStoreFile = System.getenv("NOVA_UPLOAD_STORE_FILE") ?: project.findProperty("NOVA_UPLOAD_STORE_FILE")
+            def uploadStorePassword = System.getenv("ANDROID_UPLOAD_STORE_PASSWORD") ?: project.findProperty("NOVA_UPLOAD_STORE_PASSWORD")
+            def uploadKeyAlias = System.getenv("ANDROID_UPLOAD_KEY_ALIAS") ?: project.findProperty("NOVA_UPLOAD_KEY_ALIAS")
+            def uploadKeyPassword = System.getenv("ANDROID_UPLOAD_KEY_PASSWORD") ?: project.findProperty("NOVA_UPLOAD_KEY_PASSWORD")
             if (uploadStoreFile && uploadStorePassword && uploadKeyAlias && uploadKeyPassword) {
                 storeFile file(uploadStoreFile)
                 storePassword uploadStorePassword
