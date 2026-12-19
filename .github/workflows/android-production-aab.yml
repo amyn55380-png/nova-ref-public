@@ -164,12 +164,45 @@ jobs:
             echo "reactNativeArchitectures=arm64-v8a"
           } >> android/gradle.properties
 
-      - name: Build signed release APK and Google Play App Bundle
+      - name: Build Android Release APK (assembleRelease)
         working-directory: android
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew :app:assembleRelease :app:bundleRelease --no-daemon --stacktrace --max-workers=2 2>&1 | tee ../production-gradle-build.log
+          ./gradlew :app:assembleRelease --no-daemon --stacktrace --max-workers=2 2>&1 | tee ../production-gradle-build.log
+
+      - name: Build Android Release AAB (bundleRelease)
+        working-directory: android
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew :app:bundleRelease --no-daemon --stacktrace --max-workers=2 2>&1 | tee -a ../production-gradle-build.log
+
+      - name: Summarize Gradle build errors on failure
+        if: ${{ failure() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOG_FILE="production-gradle-build.log"
+          if [[ ! -f "$LOG_FILE" ]]; then
+            echo "::warning::Gradle log file not found: $LOG_FILE"
+            exit 0
+          fi
+          echo "::group::Gradle Failure Summary"
+          grep -nE '(^FAILURE:|> Task .* FAILED|Caused by:|OutOfMemoryError|Execution failed|killed|error:|Exception:)' "$LOG_FILE" | tail -n 80 || true
+          echo "::endgroup::"
+          echo "::group::Last 150 Gradle log lines"
+          tail -n 150 "$LOG_FILE" || true
+          echo "::endgroup::"
+
+      - name: Upload Gradle build log on failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-gradle-build-log
+          path: production-gradle-build.log
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Verify signed APK and AAB
         shell: bash
