@@ -88,6 +88,23 @@ jobs:
       - name: Generate production Android project
         run: npx expo prebuild --clean --platform android
 
+      - name: Normalize Expo inline-module directories for Gradle
+        shell: bash
+        run: |
+          set -euo pipefail
+          # NOVA REF currently contains no project-owned Kotlin inline modules.
+          # Expo's Gradle plugin reads this property and passes it to JSON.parse().
+          # Use a real JSON array rather than Kotlin List.toString() output such as [app, src].
+          if find app src -type f -name '*.kt' -print -quit 2>/dev/null | grep -q .; then
+            echo "::error::Project Kotlin inline modules were found; refusing to disable their discovery."
+            exit 1
+          fi
+          if [ -f android/gradle.properties ]; then
+            sed -i '/^expo\.inlineModules\.watchedDirectories=/d' android/gradle.properties
+          fi
+          printf '%s\\n' 'expo.inlineModules.watchedDirectories=[]' >> android/gradle.properties
+          node -e 'const fs=require("fs"); const p=fs.readFileSync("android/gradle.properties","utf8").split(/\\r?\\n/).filter(x=>x.startsWith("expo.inlineModules.watchedDirectories=")).at(-1); if(!p) throw Error("Missing explicit inline-module directory property"); const value=p.slice(p.indexOf("=")+1); const parsed=JSON.parse(value); if(!Array.isArray(parsed)||parsed.length!==0) throw Error("Expected an empty JSON array for this project"); console.log("Expo inline-module directories validated as an empty JSON array.");'
+          
       - name: Diagnose protected keystore encoding
         shell: bash
         env:
