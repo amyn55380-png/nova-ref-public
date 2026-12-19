@@ -102,8 +102,8 @@ jobs:
           if [ -f android/gradle.properties ]; then
             sed -i '/^expo\.inlineModules\.watchedDirectories=/d' android/gradle.properties
           fi
-          printf '%s\\n' 'expo.inlineModules.watchedDirectories=[]' >> android/gradle.properties
-          node -e 'const fs=require("fs"); const p=fs.readFileSync("android/gradle.properties","utf8").split(/\\r?\\n/).filter(x=>x.startsWith("expo.inlineModules.watchedDirectories=")).at(-1); if(!p) throw Error("Missing explicit inline-module directory property"); const value=p.slice(p.indexOf("=")+1); const parsed=JSON.parse(value); if(!Array.isArray(parsed)||parsed.length!==0) throw Error("Expected an empty JSON array for this project"); console.log("Expo inline-module directories validated as an empty JSON array.");'
+          printf '%s\n' 'expo.inlineModules.watchedDirectories=[]' >> android/gradle.properties
+          node -e 'const fs=require("fs"); const p=fs.readFileSync("android/gradle.properties","utf8").split(/\r?\n/).filter(x=>x.startsWith("expo.inlineModules.watchedDirectories=")).at(-1); if(!p) throw Error("Missing explicit inline-module directory property"); const value=p.slice(p.indexOf("=")+1); const parsed=JSON.parse(value); if(!Array.isArray(parsed)||parsed.length!==0) throw Error("Expected an empty JSON array for this project"); console.log("Expo inline-module directories validated as an empty JSON array.");'
           
       - name: Diagnose protected keystore encoding
         shell: bash
