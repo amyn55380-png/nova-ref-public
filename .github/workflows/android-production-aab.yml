@@ -165,12 +165,26 @@ jobs:
           set -euo pipefail
           KEYSTORE="android/app/keystores/novaref-upload.jks"
           test -s "$KEYSTORE"
-          keytool -list -keystore "$KEYSTORE" -storepass:env ANDROID_UPLOAD_STORE_PASSWORD -alias "$ANDROID_UPLOAD_KEY_ALIAS" >/dev/null
+          echo "Checking keystore password and alias without printing secret values."
+          if ! keytool -list -keystore "$KEYSTORE" -storepass:env ANDROID_UPLOAD_STORE_PASSWORD -alias "$ANDROID_UPLOAD_KEY_ALIAS" >/tmp/nova-ref-keytool.out 2>/tmp/nova-ref-keytool.err; then
+            echo "::error::Keystore password or alias validation failed. Confirm the original store password and alias secrets; do not replace the keystore."
+            sed -E 's/(password|Password).*/\1 [redacted]/' /tmp/nova-ref-keytool.err | tail -n 8
+            exit 1
+          fi
+          echo "Keystore password and alias: VALID."
           printf 'NOVA REF signing preflight\n' > /tmp/nova-ref-signing-check.txt
           jar --create --file /tmp/nova-ref-signing-check.jar -C /tmp nova-ref-signing-check.txt
-          jarsigner -keystore "$KEYSTORE" -storepass:env ANDROID_UPLOAD_STORE_PASSWORD -keypass:env ANDROID_UPLOAD_KEY_PASSWORD -signedjar /tmp/nova-ref-signing-check-signed.jar /tmp/nova-ref-signing-check.jar "$ANDROID_UPLOAD_KEY_ALIAS" >/dev/null
-          jarsigner -verify /tmp/nova-ref-signing-check-signed.jar >/dev/null
-          rm -f /tmp/nova-ref-signing-check.txt /tmp/nova-ref-signing-check.jar /tmp/nova-ref-signing-check-signed.jar
+          echo "Checking private-key password with a temporary signature."
+          if ! jarsigner -keystore "$KEYSTORE" -storepass:env ANDROID_UPLOAD_STORE_PASSWORD -keypass:env ANDROID_UPLOAD_KEY_PASSWORD -signedjar /tmp/nova-ref-signing-check-signed.jar /tmp/nova-ref-signing-check.jar "$ANDROID_UPLOAD_KEY_ALIAS" >/tmp/nova-ref-jarsigner.out 2>/tmp/nova-ref-jarsigner.err; then
+            echo "::error::The keystore opens and alias exists, but private-key signing validation failed. Confirm ANDROID_UPLOAD_KEY_PASSWORD for the original alias; do not create a new key."
+            sed -E 's/(password|Password).*/\1 [redacted]/' /tmp/nova-ref-jarsigner.err | tail -n 8
+            exit 1
+          fi
+          if ! jarsigner -verify /tmp/nova-ref-signing-check-signed.jar >/dev/null 2>&1; then
+            echo "::error::Temporary signature verification failed."
+            exit 1
+          fi
+          rm -f /tmp/nova-ref-signing-check.txt /tmp/nova-ref-signing-check.jar /tmp/nova-ref-signing-check-signed.jar /tmp/nova-ref-keytool.out /tmp/nova-ref-keytool.err /tmp/nova-ref-jarsigner.out /tmp/nova-ref-jarsigner.err
           echo "Original keystore, alias, store password, and private-key password validated."
 
       - name: Build Android Release APK (assembleRelease)
