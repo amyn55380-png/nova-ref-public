@@ -150,23 +150,37 @@ jobs:
 
       - name: Configure protected release signing properties
         shell: bash
+        run: |
+          set -euo pipefail
+          # Keep secrets out of gradle.properties; pass them directly to Gradle as environment variables.
+          echo "reactNativeArchitectures=arm64-v8a" >> android/gradle.properties
+
+      - name: Validate original keystore and signing credentials
+        shell: bash
         env:
           ANDROID_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
           ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
           ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          {
-            echo "NOVA_UPLOAD_STORE_FILE=keystores/novaref-upload.jks"
-            echo "NOVA_UPLOAD_STORE_PASSWORD=$ANDROID_UPLOAD_STORE_PASSWORD"
-            echo "NOVA_UPLOAD_KEY_ALIAS=$ANDROID_UPLOAD_KEY_ALIAS"
-            echo "NOVA_UPLOAD_KEY_PASSWORD=$ANDROID_UPLOAD_KEY_PASSWORD"
-            echo "reactNativeArchitectures=arm64-v8a"
-          } >> android/gradle.properties
+          KEYSTORE="android/app/keystores/novaref-upload.jks"
+          test -s "$KEYSTORE"
+          keytool -list -keystore "$KEYSTORE" -storepass:env ANDROID_UPLOAD_STORE_PASSWORD -alias "$ANDROID_UPLOAD_KEY_ALIAS" >/dev/null
+          printf 'NOVA REF signing preflight\n' > /tmp/nova-ref-signing-check.txt
+          jar --create --file /tmp/nova-ref-signing-check.jar -C /tmp nova-ref-signing-check.txt
+          jarsigner -keystore "$KEYSTORE" -storepass:env ANDROID_UPLOAD_STORE_PASSWORD -keypass:env ANDROID_UPLOAD_KEY_PASSWORD -signedjar /tmp/nova-ref-signing-check-signed.jar /tmp/nova-ref-signing-check.jar "$ANDROID_UPLOAD_KEY_ALIAS" >/dev/null
+          jarsigner -verify /tmp/nova-ref-signing-check-signed.jar >/dev/null
+          rm -f /tmp/nova-ref-signing-check.txt /tmp/nova-ref-signing-check.jar /tmp/nova-ref-signing-check-signed.jar
+          echo "Original keystore, alias, store password, and private-key password validated."
 
       - name: Build Android Release APK (assembleRelease)
         working-directory: android
         shell: bash
+        env:
+          NOVA_UPLOAD_STORE_FILE: keystores/novaref-upload.jks
+          ANDROID_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
+          ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           ./gradlew :app:assembleRelease --no-daemon --stacktrace --max-workers=2 2>&1 | tee ../production-gradle-build.log
@@ -174,6 +188,11 @@ jobs:
       - name: Build Android Release AAB (bundleRelease)
         working-directory: android
         shell: bash
+        env:
+          NOVA_UPLOAD_STORE_FILE: keystores/novaref-upload.jks
+          ANDROID_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
+          ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           ./gradlew :app:bundleRelease --no-daemon --stacktrace --max-workers=2 2>&1 | tee -a ../production-gradle-build.log
