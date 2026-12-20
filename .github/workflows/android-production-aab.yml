@@ -207,9 +207,22 @@ jobs:
           fi
           echo "Original keystore alias exists: VALID."
 
-          # Normalize clipboard line endings on the private-key password too.
+          # Normalize only trailing CR/LF characters from clipboard paste.
           KEY_PASSWORD="$ANDROID_UPLOAD_KEY_PASSWORD"
-          while [[ "$KEY_PASSWORD" == *
+          while [[ "$KEY_PASSWORD" == *$'\n' || "$KEY_PASSWORD" == *$'\r' ]]; do
+            KEY_PASSWORD="${KEY_PASSWORD%?}"
+          done
+          if [[ "$KEY_PASSWORD" != "$ANDROID_UPLOAD_KEY_PASSWORD" ]]; then
+            echo "Removed trailing line-ending characters from the supplied private-key password."
+          else
+            echo "Private-key password has no trailing line-ending characters."
+          fi
+          echo "Private-key password byte length received by GitHub Actions: ${#KEY_PASSWORD}"
+          export ANDROID_UPLOAD_KEY_PASSWORD="$KEY_PASSWORD"
+          unset KEY_PASSWORD
+
+          # Create a temporary JAR and sign it to validate the private-key password.
+          printf 'NOVA REF signing validation\n' >/tmp/nova-ref-signing-check.txt
           jar --create --file /tmp/nova-ref-signing-check.jar -C /tmp nova-ref-signing-check.txt
           echo "Checking private-key password with a temporary signature."
           if ! jarsigner -keystore "$KEYSTORE" -storepass:env ANDROID_UPLOAD_STORE_PASSWORD -keypass:env ANDROID_UPLOAD_KEY_PASSWORD -signedjar /tmp/nova-ref-signing-check-signed.jar /tmp/nova-ref-signing-check.jar "$EXPECTED_ALIAS" >/tmp/nova-ref-jarsigner.out 2>/tmp/nova-ref-jarsigner.err; then
