@@ -187,6 +187,7 @@ jobs:
           else
             echo "Store-password value has no trailing line-ending characters."
           fi
+          echo "Store-password byte length received by GitHub Actions: ${#STORE_PASSWORD}"
           export ANDROID_UPLOAD_STORE_PASSWORD="$STORE_PASSWORD"
           unset STORE_PASSWORD
 
