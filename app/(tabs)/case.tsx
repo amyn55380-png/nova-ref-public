@@ -93,7 +93,25 @@ export default function NewCaseScreen(){
   <Text style={{color:'#AAB8CC'}}>أدخل الوقائع كما حدثت، وافصل بين المشاهدة والاستنتاج.</Text>
   {field('عنوان الحالة / Case title',title,setTitle)}
   {field('الموسم / Season',season,setSeason)}
-  {field('نوع الواقعة / Incident type (penalty, handball, offside, red_card, foul, goal_review, var, misconduct, other)',incidentType,setIncidentType)}
+  <View style={{gap:9}}>
+   <Text style={{color:'#DCE6F4',fontWeight:'700'}}>نوع الواقعة / Incident type</Text>
+   <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>
+    {([
+     ['penalty','ركلة جزاء / Penalty'],
+     ['handball','لمسة يد / Handball'],
+     ['offside','تسلل / Offside'],
+     ['red_card','بطاقة حمراء / Red card'],
+     ['foul','مخالفة / Foul'],
+     ['goal_review','مراجعة هدف / Goal review'],
+     ['var','مراجعة VAR / VAR review'],
+     ['misconduct','سلوك غير رياضي / Misconduct'],
+     ['other','أخرى / Other']
+    ] as const).map(([value,label])=><TouchableOpacity key={value} onPress={()=>setIncidentType(value)} style={{paddingVertical:10,paddingHorizontal:12,borderRadius:10,borderWidth:1,borderColor:incidentType===value?'#70D6C5':'#293A52',backgroundColor:incidentType===value?'#173A3B':'#111B2B'}}>
+     <Text style={{color:incidentType===value?'#70D6C5':'#DCE6F4',fontWeight:'700',fontSize:12}}>{label}</Text>
+    </TouchableOpacity>)}
+   </View>
+   <Text style={{color:'#8796AD',fontSize:11}}>اختر نوعًا واحدًا من القائمة؛ لا تكتب القيمة يدويًا. / Select one option; manual entry is disabled.</Text>
+  </View>
   {field('المسابقة / Competition',competition,setCompetition)}
   {field('الدقيقة / Match minute',minute,setMinute,false,'numeric')}
   {field('سياق المباراة / Match context',context,setContext,true)}
