@@ -147,6 +147,8 @@ jobs:
           printf '%s' "$ANDROID_UPLOAD_KEYSTORE_BASE64" | base64 --decode > android/app/keystores/novaref-upload.jks
           test -s android/app/keystores/novaref-upload.jks
           chmod 600 android/app/keystores/novaref-upload.jks
+          echo "Restored keystore SHA-256:"
+          sha256sum android/app/keystores/novaref-upload.jks
 
       - name: Configure protected release signing properties
         shell: bash
