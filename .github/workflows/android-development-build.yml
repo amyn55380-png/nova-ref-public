@@ -1,8 +1,6 @@
-name: NOVA REF standalone Android APK
+name: NOVA REF Android DEBUG only (not for release installation)
 
 on:
-  push:
-    branches: [main, nova-ref-v2-bootstrap, nova-ref-v4-free-first, fix/android-debug-embedded-bundle]
   workflow_dispatch:
 
 permissions:
@@ -113,7 +111,7 @@ jobs:
             exit 1
           fi
           mkdir -p dist
-          cp "$APK_PATH" dist/NOVA-REF-android-development.apk
+          cp "$APK_PATH" dist/NOVA-REF-DEBUG-ONLY-NOT-FOR-RELEASE.apk
           test -s dist/NOVA-REF-android-development.apk
           unzip -l dist/NOVA-REF-android-development.apk | grep -q 'assets/index.android.bundle' || { echo 'APK is missing the embedded JavaScript bundle; it is not standalone.'; exit 1; }
           ls -lh dist/NOVA-REF-android-development.apk
@@ -130,7 +128,7 @@ jobs:
       - name: Upload standalone installable APK
         uses: actions/upload-artifact@v4
         with:
-          name: nova-ref-android-standalone-apk
+          name: nova-ref-android-debug-only
           path: dist/NOVA-REF-android-development.apk
           if-no-files-found: error
           retention-days: 7
