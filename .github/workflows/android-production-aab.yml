@@ -88,7 +88,7 @@ jobs:
           const versionCode = Math.max(2, runNumber + 1);
           if (versionCode > 2100000000) throw new Error('Android versionCode exceeds the supported maximum.');
           config.expo.android.versionCode = versionCode;
-          fs.writeFileSync('app.json', JSON.stringify(config, null, 2) + '\\n');
+          fs.writeFileSync('app.json', JSON.stringify(config, null, 2) + '\n');
           console.log('Allocated monotonic Android versionCode: ' + versionCode);
           NODE
           echo "NOVA_REF_VERSION_CODE=$((GITHUB_RUN_NUMBER + 1))" >> "$GITHUB_ENV"
