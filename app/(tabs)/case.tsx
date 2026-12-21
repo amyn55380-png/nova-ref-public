@@ -16,7 +16,7 @@ export default function NewCaseScreen(){
   if(!supabase)return Alert.alert('الإعداد غير مكتمل','Configure Supabase first.');
   if(!title.trim()||description.trim().length<30||!season.trim())return Alert.alert('بيانات ناقصة','أدخل عنوان الحالة والموسم ووصفاً لا يقل عن 30 حرفاً.');
   const validIncidentTypes=['penalty','handball','offside','red_card','foul','goal_review','var','misconduct','other'];if(!validIncidentTypes.includes(incidentType))return Alert.alert('نوع الواقعة غير صحيح','اختر نوعاً من الأنواع المتاحة.');
-  if(minute&&(!Number.isInteger(Number(minute))||Number(minute)<0||Number(minute)>150))return Alert.alert('الدقيقة غير صحيحة','أدخل دقيقة من 0 إلى 150.');if(matchDate){const d=new Date(matchDate+'T00:00:00Z');if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(matchDate)||Number.isNaN(d.getTime())||d.toISOString().slice(0,10)!==matchDate)return Alert.alert('تاريخ المباراة غير صحيح','أدخل التاريخ بصيغة YYYY-MM-DD مثل 2024-03-08.');}
+  if(minute&&(!Number.isInteger(Number(minute))||Number(minute)<0||Number(minute)>150))return Alert.alert('الدقيقة غير صحيحة','أدخل دقيقة من 0 إلى 150.');if(matchDate){const d=new Date(matchDate+'T00:00:00Z');if(!/^\d{4}-\d{2}-\d{2}$/.test(matchDate)||Number.isNaN(d.getTime())||d.toISOString().slice(0,10)!==matchDate)return Alert.alert('تاريخ المباراة غير صحيح','أدخل التاريخ بصيغة YYYY-MM-DD مثل 2024-03-08.');}
   const selectedTotalBytes=assets.reduce((sum,asset)=>sum+(asset.fileSize??0),0);if(selectedTotalBytes>MAX_FILE_BYTES)return Alert.alert('حجم الأدلة كبير','الحد الإجمالي للملفات المرسلة للتحليل هو 50 ميجابايت.');
   setBusy(true);setAnalysis(null);setEvidenceNotice('');
   try{
