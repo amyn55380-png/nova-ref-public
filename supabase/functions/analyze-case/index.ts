@@ -279,6 +279,10 @@ Deno.serve(async (req: Request) => {
     if (!Array.isArray(result.facts_assumed)) result.facts_assumed=[];
     if (!Array.isArray(result.citations)) result.citations=[];
     if (!["low","medium","high"].includes(result.confidence)) result.confidence="low";
+    // Model self-reported confidence is not statistically calibrated. Reserve "high"
+    // for a qualified human review; AI-only output is capped at medium.
+    if (result.confidence === "high") result.confidence = "medium";
+    result.confidence_calibration = "AI self-reported confidence is uncalibrated; high confidence requires qualified human review.";
     if (!sourceSnapshot.length) {
       result.confidence="low";
       result.citations=[];
