@@ -1,2 +1,2 @@
 [functions.analyze-case]
-verify_jwt = false # The function validates user JWTs itself and separately authenticates the private Vault-backed queue worker
+verify_jwt = true # Require a valid Supabase JWT at the gateway; the function also verifies the owning user and consent.
