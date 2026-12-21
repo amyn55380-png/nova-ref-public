@@ -16,7 +16,6 @@ export default function EvidenceVideoPlayer({ uri, fileName }: Props) {
   });
   const { status, error } = useEvent(player, 'statusChange', {
     status: player.status,
-    error: null,
   });
 
   return (
