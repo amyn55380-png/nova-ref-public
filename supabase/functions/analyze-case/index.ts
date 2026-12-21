@@ -53,7 +53,8 @@ Deno.serve(async (req: Request) => {
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const geminiKey = Deno.env.get("GEMINI_API_KEY");
-  const model = Deno.env.get("GEMINI_MODEL") ?? MODEL_DEFAULT;
+  // Free-first hard lock: do not accept a paid-model override from environment variables.
+  const model = MODEL_DEFAULT;
   if (!supabaseUrl || !anonKey || !serviceKey || !geminiKey) {
     return respond({error:"Server configuration incomplete. Set SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY and GEMINI_API_KEY as Edge Function secrets."},503);
   }
