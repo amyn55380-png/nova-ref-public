@@ -45,6 +45,11 @@ assert.ok(analysis.includes('source_edition_selection_basis=editionSelectionBasi
   'Reports must disclose whether the IFAB edition was selected by exact match date or provisional season fallback.');
 assert.ok(analysis.includes('ifab-circular-28-2024-en') && analysis.includes('competition_specific_implementation_must_be_verified'),
   'Pre-July 2024 cases must surface IFAB Circular 28 without assuming early competition adoption.');
+assert.ok(analysis.includes('matchDate >= "2024-03-21" && matchDate < "2024-07-01"'),
+  'Circular 28 must not be shown for matches before its official issue date.');
+assert.ok(analysis.includes('prompt_version:"nova-ref-evidence-fusion-v6",analysis_mode:analysisMode'),
+  'Audit log prompt version must match the saved analysis and report version.');
+
 
 
 assert.ok(analysis.includes('if (result.confidence === "high") result.confidence = "medium"'),
