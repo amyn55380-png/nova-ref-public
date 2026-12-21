@@ -21,15 +21,10 @@ export default function NewCaseScreen(){
   setBusy(true);setAnalysis(null);setEvidenceNotice('');
   try{
    const {data:auth}=await supabase.auth.getUser();if(!auth.user)throw new Error('Please sign in first.');
-   if(consentToAI){
-    const probe=await supabase.functions.invoke('analyze-case',{body:{probe_only:true,consent_to_google_gemini:true,age_confirmed_18_plus:true,professional_use_confirmed:true}});
-    if(probe.error||probe.data?.ok!==true){
-     const reason=probe.data?.provider_message||probe.error?.message||'Gemini is not currently available on this API project.';
-     setEvidenceNotice('لم يتم رفع أي فيديو إلى Google. اختبار إتاحة Gemini لم ينجح: '+reason+'؛ يمكنك المحاولة بعد ضبط مفتاح API المجاني أو استعادة الإتاحة.');
-     Alert.alert('تعذر اختبار Gemini','لم يتم إرسال ملفات الفيديو. '+reason);
-     return;
-    }
-   }
+   // Do not run a separate Gemini readiness probe here. A probe failure previously returned
+   // before the case and its evidence were saved, which made the user's real upload disappear.
+   // Persist the case and selected evidence first; the actual analysis request will report
+   // provider errors against a durable case that can be retried from its detail screen.
    const {data:caseRow,error:caseError}=await supabase.from('referee_cases').insert({title:title.trim(),season:season.trim(),incident_type:incidentType,competition:competition.trim()||null,minute:minute?Number(minute):null,match_context:context.trim()||null,incident_description:description.trim(),user_id:auth.user.id,created_by:auth.user.id,ai_processing_consent_at:consentToAI?new Date().toISOString():null,ai_processing_consent_version:consentToAI?"nova-ref-google-gemini-evidence-v3":null}).select('id').single();
    if(caseError)throw caseError;
    const uploadProblems:string[]=[];let uploaded=0,totalUploadedBytes=0;
