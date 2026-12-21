@@ -16,7 +16,7 @@ concurrency:
 jobs:
   android-production:
     environment: ANDROID_UPLOAD_KEYSTORE_BASE64
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     timeout-minutes: 90
     steps:
       - name: Check out NOVA REF
@@ -371,6 +371,7 @@ jobs:
           [[ "$PREVIOUS_CERT" == "$EXPECTED_CERT" ]] || { echo "::error::Previous release APK does not use the original NOVA REF signing certificate."; exit 1; }
           echo "PREVIOUS_APK=$GITHUB_WORKSPACE/$PREVIOUS_APK" >> "$GITHUB_ENV"
 
+      # Keep emulator validation non-blocking for artifact publication; hosted emulator boot can be flaky.
       - name: Test in-place update on Android emulator (no uninstall)
         id: upgrade_test
         if: ${{ steps.previous_release.outcome == 'success' }}
