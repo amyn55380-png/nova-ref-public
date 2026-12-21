@@ -28,6 +28,13 @@
 - Gemini API free quotas are subject to model availability, rate limits and current Google terms. No paid fallback or automatic billing is configured.
 - Do not upload confidential match footage unless the data owner accepts Google's applicable API data-use terms.
 
+## Google Gemini Free-tier privacy and region constraints
+- The backend is hard-pinned to `gemini-3.8-flash`; no environment override or automatic paid-model fallback is accepted.
+- Google's unpaid Gemini API tier may use submitted prompts/files/responses to improve Google products and may involve human review. Do not upload personal, sensitive, confidential, or otherwise restricted footage. Upload only material the account holder is authorized to process.
+- The API client must be intended for adults (18+) and professional/business use, not consumer use. The current UI collects explicit self-attestations and processing consent; these are not independent identity verification.
+- Google's terms require Paid Services for API clients made available to users in the EEA, Switzerland, or the UK. Do not launch the free Gemini path to users in those regions; use a regional gate or a compliant local/paid alternative first.
+- Keep Google Cloud billing disabled if a hard $0 ceiling is required. The code prevents paid-model selection, but it cannot inspect the Google Cloud billing-account state.
+
 ## Operational checks
 - Check `cron.job` for an active `nova-ref-analysis-worker` schedule.
 - Check `cron.job_run_details` for successful scheduler runs.
