@@ -7,6 +7,8 @@ type Analysis={video_analysis_status?:string;video_filenames?:string[];video_obs
 const MAX_FILE_BYTES=50*1024*1024;
 const allowedMime=['video/mp4','video/quicktime','image/jpeg','image/png','image/webp'];
 function guessMime(name:string){const ext=name.toLowerCase().split('.').pop();return ext==='mp4'?'video/mp4':ext==='mov'?'video/quicktime':ext==='jpg'||ext==='jpeg'?'image/jpeg':ext==='png'?'image/png':ext==='webp'?'image/webp':''}
+function formatDuration(milliseconds?:number|null){if(milliseconds==null||!Number.isFinite(milliseconds)||milliseconds<0)return 'غير متاح / N/A';const total=Math.floor(milliseconds/1000);return Math.floor(total/60)+':'+String(total%60).padStart(2,'0')}
+function formatBytes(bytes?:number|null){if(bytes==null||!Number.isFinite(bytes)||bytes<0)return 'غير متاح / N/A';return bytes>=1024*1024?(bytes/1024/1024).toFixed(1)+' MB':(bytes/1024).toFixed(0)+' KB'}
 export default function NewCaseScreen(){
  const [title,setTitle]=useState(''),[season,setSeason]=useState('2026/27'),[matchDate,setMatchDate]=useState(''),[incidentType,setIncidentType]=useState('other'),[competition,setCompetition]=useState(''),[minute,setMinute]=useState(''),[context,setContext]=useState(''),[description,setDescription]=useState('');
  const [assets,setAssets]=useState<ImagePicker.ImagePickerAsset[]>([]),[busy,setBusy]=useState(false),[analysis,setAnalysis]=useState<Analysis|null>(null),[evidenceNotice,setEvidenceNotice]=useState(''),[consentToAI,setConsentToAI]=useState(false);
@@ -116,7 +118,22 @@ export default function NewCaseScreen(){
    <Text style={{color:'white',fontWeight:'800'}}>أدلة الحالة / Case evidence</Text>
    <Text style={{color:'#AAB8CC',fontSize:12,lineHeight:19}}>يمكن إرفاق حتى 4 صور أو فيديوهات مدعومة. الحد الإجمالي للملفات المرسلة للتحليل 50 ميجابايت. يحلل النظام الصور ومقاطع MP4/MOV المدعومة معًا، ويقارن الزوايا عند إمكان مطابقة الحدث. تُسجل بصمة SHA-256 للملفات التي تمت معالجتها.</Text>
    <TouchableOpacity onPress={chooseEvidence} disabled={busy} style={{borderWidth:1,borderColor:'#70D6C5',padding:13,borderRadius:10,alignItems:'center'}}><Text style={{color:'#70D6C5',fontWeight:'800'}}>اختيار صور أو فيديو / Choose media</Text></TouchableOpacity>
-   {assets.map((asset,index)=><Text key={asset.assetId||asset.uri} style={{color:'#DCE6F4',fontSize:12}}>{index+1}. {asset.fileName||asset.uri.split('/').pop()} {asset.fileSize?'· '+(asset.fileSize/1024/1024).toFixed(1)+' MB':''}</Text>)}
+   {assets.length>0&&<View style={{gap:9}}>
+    <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}>
+     <Text style={{color:'#70D6C5',fontSize:12,fontWeight:'800'}}>ملخص الأدلة المختارة / SELECTED EVIDENCE</Text>
+     <Text style={{color:'#AAB8CC',fontSize:11}}>{assets.length}/4 ملفات · {formatBytes(assets.reduce((sum,a)=>sum+(a.fileSize??0),0))} / 50 MB</Text>
+    </View>
+    {assets.map((asset,index)=>{const mime=asset.mimeType||guessMime(asset.fileName||asset.uri);const isVideo=mime.startsWith('video/');return <View key={asset.assetId||asset.uri} style={{backgroundColor:'#0B1422',borderColor:'#293A52',borderWidth:1,borderRadius:11,padding:11,gap:5}}>
+     <View style={{flexDirection:'row',alignItems:'center',gap:8}}>
+      <Text style={{color:'#70D6C5',fontWeight:'900'}}>{isVideo?'▶':'▧'}</Text>
+      <Text numberOfLines={1} style={{color:'#FFFFFF',fontWeight:'700',flex:1,fontSize:12}}>{index+1}. {asset.fileName||asset.uri.split('/').pop()}</Text>
+      <Text style={{color:'#AAB8CC',fontSize:10}}>{isVideo?'VIDEO':'IMAGE'}</Text>
+     </View>
+     <Text style={{color:'#AAB8CC',fontSize:11}}>الحجم: {formatBytes(asset.fileSize)} · الأبعاد: {asset.width||'؟'} × {asset.height||'؟'} · النوع: {mime||'غير معروف'}</Text>
+     {isVideo&&<Text style={{color:'#AAB8CC',fontSize:11}}>المدة: {formatDuration(asset.duration)} · لا تعني بيانات الملف أن التحليل اكتمل أو أن التوقيتات دقيقة إطارًا بإطار.</Text>}
+    </View>})}
+    <Text style={{color:'#F2C879',fontSize:11,lineHeight:18}}>ملاحظة: المعاينة التشغيلية إطارًا بإطار غير متاحة في هذه المرحلة. سيعرض التطبيق بيانات الملف المتاحة فقط، ولن يدّعي تشغيل أو مراجعة لم تحدث.</Text>
+   </View>}
   </View>
   <View style={{backgroundColor:'#111B2B',borderRadius:12,padding:13,flexDirection:'row',alignItems:'center',gap:10}}><Switch value={consentToAI} onValueChange={setConsentToAI} trackColor={{false:'#42516A',true:'#70D6C5'}} thumbColor={consentToAI?'#08111D':'#DCE6F4'}/><Text style={{color:'#DCE6F4',flex:1,fontSize:12,lineHeight:19}}>أؤكد أن عمري 18 عاماً أو أكثر وأنني أستخدم NOVA REF لأغراض مهنية أو تجارية في تحليل التحكيم، وليس لاستخدام استهلاكي عام. وأوافق صراحةً على إرسال وصف الحالة والملفات المختارة إلى Google Gemini. تنبيه خصوصية: عند استخدام Gemini API المجاني، قد تستخدم Google المدخلات والمخرجات لتحسين منتجاتها، وقد يراجعها أشخاص. لا ترسل بيانات شخصية أو سرية أو لقطات لا تملك حق استخدامها. حفظ الملفات الأصلية في مساحة NOVA REF الخاصة لا يمنع Google من معالجة النسخة المرسلة. / I confirm I am 18 or older and use NOVA REF for professional or business refereeing analysis, not general consumer use. I explicitly consent to sending this case description and selected media to Google Gemini. Privacy notice: on the unpaid Gemini API tier, Google may use inputs and outputs to improve products and human reviewers may process them. Do not submit personal or confidential data or footage you do not have rights to use. Private NOVA REF storage does not prevent Google from processing the copy sent to Gemini.</Text></View>
   <TouchableOpacity onPress={submit} disabled={busy} style={{backgroundColor:'#70D6C5',padding:16,borderRadius:13,alignItems:'center'}}>{busy?<ActivityIndicator color="#08111D"/>:<Text style={{color:'#08111D',fontWeight:'900'}}>حفظ وإرسال للتحليل / Save & analyze</Text>}</TouchableOpacity>
