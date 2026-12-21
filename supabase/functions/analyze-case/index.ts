@@ -235,7 +235,7 @@ Deno.serve(async (req: Request) => {
         ? effectiveEditions.find(item=>matchDateMs>=Date.parse(item.effective+"T00:00:00Z"))?.edition ?? null
         : null;
       const requestedEdition = dateEdition ?? seasonEdition;
-      const editionSelectionBasis = dateEdition ? "match_date" : seasonEdition ? "season_fallback_provisional" : "unresolved";
+      const editionSelectionBasis = dateEdition ? "match_date_default_competition_adoption_unverified" : seasonEdition ? "season_fallback_provisional" : "unresolved";
       let officialReferenceLinks: Record<string,unknown>[] = [];
       if (requestedEdition) {
         const {data:sourceRows,error:sourceRowsError} = await admin.from("official_sources")
@@ -419,6 +419,7 @@ Deno.serve(async (req: Request) => {
       }
       result.source_edition=requestedEdition;
       result.source_edition_selection_basis=editionSelectionBasis;
+      result.competition_adoption_verified=false;
       result.match_date=matchDate||null;
       result.official_reference_links=officialReferenceLinks;
       result.evidence_integrity=evidenceDetails;
