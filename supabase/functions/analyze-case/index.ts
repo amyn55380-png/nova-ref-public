@@ -124,7 +124,7 @@ Deno.serve(async (req: Request) => {
       caseRow = ownedCase;
       const {error:runStartError} = await admin.from("analysis_runs").update({
         status:"processing",started_at:new Date().toISOString(),updated_at:new Date().toISOString()
-      }).eq("id",runId).eq("case_id",caseId).eq("user_id",userId).eq("status","queued");
+      }).eq("id",runId).eq("case_id",caseId).eq("user_id",userId).in("status",["queued","processing"]);
       if (runStartError) throw new Error("Could not mark the queued analysis run as processing.");
     } else {
       const userClient = createClient(supabaseUrl, anonKey, {
