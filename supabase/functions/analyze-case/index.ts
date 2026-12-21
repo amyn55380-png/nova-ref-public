@@ -71,60 +71,121 @@ Deno.serve(async (req: Request) => {
   }
   const userId = userData.user.id;
   const admin = createClient(supabaseUrl, serviceKey, {auth:{persistSession:false,autoRefreshToken:false}});
-
+  let userId = "";
+  let caseId = "";
+  let caseRow: any = null;
   let runId: string | null = null;
+  let workerMessageId: number | null = null;
+  let workerReadCt = 0;
+  let isWorker = false;
+  let temporaryGeminiFiles: string[] = [];
+
   try {
     const body = await req.json().catch(()=>null);
-    if (body?.consent_to_google_gemini !== true) return respond({error:"Explicit Gemini processing consent is required."},403);
-    if (body?.age_confirmed_18_plus !== true || body?.professional_use_confirmed !== true) return respond({error:"Gemini API access requires an 18+ user and professional or business refereeing use."},403);
-    if (body?.probe_only === true) {
-      const probeResponse = await fetchGeminiWithRetry("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent", {
-        method:"POST",
-        headers:{"Content-Type":"application/json","x-goog-api-key":geminiKey},
-        body:JSON.stringify({contents:[{role:"user",parts:[{text:"Reply with READY only."}]}],generationConfig:{maxOutputTokens:8}})
-      });
-      if (!probeResponse.ok) {
-        const providerBody = await probeResponse.json().catch(()=>({}));
-        const providerMessage = String(providerBody?.error?.message ?? "Gemini provider rejected the readiness request.").slice(0,300);
-        return respond({ok:false,model_accessible:false,model,provider_status:probeResponse.status,provider_message:providerMessage},502);
+    if (!body || typeof body !== "object") return respond({error:"Invalid request body."},400);
+    const bearerToken = authHeader.slice("Bearer ".length);
+
+    if (body.worker === true) {
+      isWorker = true;
+      const {data:workerAuthorized,error:workerAuthError} = await admin.rpc("verify_nova_ref_analysis_worker_token",{p_token:bearerToken});
+      if (workerAuthError || workerAuthorized !== true) return respond({error:"Unauthorized worker request."},401);
+      const {data:jobs,error:claimError} = await admin.rpc("claim_nova_ref_analysis_job");
+      if (claimError) throw new Error("Could not claim an analysis queue job.");
+      const job = Array.isArray(jobs) ? jobs[0] : null;
+      if (!job) return respond({ok:true,processed:0},200);
+      const message = job.message ?? {};
+      caseId = String(message.case_id ?? "");
+      userId = String(message.user_id ?? "");
+      runId = String(message.analysis_run_id ?? "");
+      workerMessageId = Number(job.msg_id);
+      workerReadCt = Number(job.read_ct ?? 0);
+      if (![caseId,userId,runId].every(v=>/^[0-9a-f-]{36}$/i.test(v)) || !Number.isSafeInteger(workerMessageId)) {
+        if (Number.isSafeInteger(workerMessageId)) await admin.rpc("archive_nova_ref_analysis_job",{p_msg_id:workerMessageId});
+        throw new Error("Queue message failed schema validation and was archived.");
       }
-      return respond({ok:true,model_accessible:true,model},200);
+      if (workerReadCt > 3) {
+        await admin.from("analysis_runs").update({status:"failed",error_code:"queue_retry_limit_exceeded",finished_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",runId).eq("case_id",caseId).eq("user_id",userId);
+        await admin.rpc("archive_nova_ref_analysis_job",{p_msg_id:workerMessageId});
+        return respond({ok:false,processed:0,error:"Analysis job exceeded the retry limit."},200);
+      }
+      const {data:ownerData,error:ownerError} = await admin.auth.admin.getUserById(userId);
+      if (ownerError || !ownerData.user) throw new Error("Analysis owner account could not be verified.");
+      const ownerMetadata = ownerData.user.user_metadata ?? {};
+      if (ownerMetadata.age_confirmed_18_plus !== true || ownerMetadata.professional_use_confirmed !== true) {
+        throw new Error("The account no longer satisfies the required age and professional-use confirmations.");
+      }
+      const {data:ownedCase,error:ownedCaseError} = await admin.from("referee_cases")
+        .select("id,created_by,title,competition,season,minute,incident_description,match_context,status,ai_processing_consent_at,ai_processing_consent_version")
+        .eq("id",caseId).eq("created_by",userId).single();
+      if (ownedCaseError || !ownedCase) throw new Error("Queued case no longer exists or is not owned by the requesting user.");
+      if (!ownedCase.ai_processing_consent_at || ownedCase.ai_processing_consent_version !== CONSENT_VERSION) {
+        throw new Error("The case does not have the required current external-AI processing consent.");
+      }
+      caseRow = ownedCase;
+      const {error:runStartError} = await admin.from("analysis_runs").update({
+        status:"processing",started_at:new Date().toISOString(),updated_at:new Date().toISOString()
+      }).eq("id",runId).eq("case_id",caseId).eq("user_id",userId).eq("status","queued");
+      if (runStartError) throw new Error("Could not mark the queued analysis run as processing.");
+    } else {
+      const userClient = createClient(supabaseUrl, anonKey, {
+        global:{headers:{Authorization:authHeader}},
+        auth:{persistSession:false,autoRefreshToken:false}
+      });
+      const {data:userData,error:userError} = await userClient.auth.getUser();
+      if (userError || !userData.user) return respond({error:"Unauthorized"},401);
+      const userMetadata = userData.user.user_metadata ?? {};
+      if (userMetadata.age_confirmed_18_plus !== true || userMetadata.professional_use_confirmed !== true) {
+        return respond({error:"Your account must record 18+ age confirmation and professional/business refereeing use before Gemini API access."},403);
+      }
+      userId = userData.user.id;
+      if (body.consent_to_google_gemini !== true) return respond({error:"Explicit Gemini processing consent is required."},403);
+      if (body.age_confirmed_18_plus !== true || body.professional_use_confirmed !== true) return respond({error:"Gemini API access requires an 18+ user and professional or business refereeing use."},403);
+      if (body.probe_only === true) {
+        const probeResponse = await fetchGeminiWithRetry("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent", {
+          method:"POST",
+          headers:{"Content-Type":"application/json","x-goog-api-key":geminiKey},
+          body:JSON.stringify({contents:[{role:"user",parts:[{text:"Reply with READY only."}]}],generationConfig:{maxOutputTokens:8}})
+        });
+        if (!probeResponse.ok) {
+          const providerBody = await probeResponse.json().catch(()=>({}));
+          const providerMessage = String(providerBody?.error?.message ?? "Gemini provider rejected the readiness request.").slice(0,300);
+          return respond({ok:false,model_accessible:false,model,provider_status:probeResponse.status,provider_message:providerMessage},502);
+        }
+        return respond({ok:true,model_accessible:true,model},200);
+      }
+      caseId = String(body.case_id ?? "");
+      if (!/^[0-9a-f-]{36}$/i.test(caseId)) return respond({error:"Invalid case_id"},400);
+      const {data:ownedCase,error:caseError} = await admin.from("referee_cases")
+        .select("id,created_by,title,competition,season,minute,incident_description,match_context,status")
+        .eq("id",caseId).eq("created_by",userId).single();
+      if (caseError || !ownedCase) return respond({error:"Case not found"},404);
+      caseRow = ownedCase;
+      const consentAt = new Date().toISOString();
+      const {error:consentError} = await admin.from("referee_cases")
+        .update({ai_processing_consent_at:consentAt,ai_processing_consent_version:CONSENT_VERSION})
+        .eq("id",caseId).eq("created_by",userId);
+      if (consentError) return respond({error:"Could not persist AI processing consent"},500);
+      const staleBefore = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+      const {error:staleRunError} = await admin.from("analysis_runs")
+        .update({status:"failed",error_code:"stale_run_recovered_after_worker_timeout",finished_at:consentAt,updated_at:consentAt})
+        .eq("case_id",caseId).eq("user_id",userId).eq("status","processing")
+        .lt("started_at",staleBefore);
+      if (staleRunError) return respond({error:"Could not recover a stale analysis run safely."},500);
+      const {data:run,error:runError} = await admin.from("analysis_runs")
+        .insert({case_id:caseId,user_id:userId,status:"queued",model,prompt_version:"nova-ref-evidence-fusion-v6"})
+        .select("id").single();
+      if (runError || !run) return respond({error:runError?.code==="23505"?"An analysis is already queued or running for this case.":"Could not register analysis run.",provider_code:runError?.code??null},runError?.code==="23505"?409:500);
+      runId = run.id;
+      const {error:enqueueError} = await admin.rpc("enqueue_nova_ref_analysis_job",{
+        p_case_id:caseId,p_user_id:userId,p_analysis_run_id:runId,p_request_id:requestId
+      });
+      if (enqueueError) {
+        await admin.from("analysis_runs").update({status:"failed",error_code:"queue_enqueue_failed",finished_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",runId);
+        throw new Error("Could not add the analysis to the durable queue. No video was sent to Gemini.");
+      }
+      return respond({ok:true,queued:true,run_id:runId,model,queue:"supabase-pgmq"},202);
     }
-    if (body?.consent_to_google_gemini !== true) return respond({error:"Explicit Gemini processing consent is required."},403);
-    if (body?.age_confirmed_18_plus !== true || body?.professional_use_confirmed !== true) return respond({error:"Gemini API access requires an 18+ user and professional or business refereeing use."},403);
-    const caseId = body?.case_id;
-    if (typeof caseId !== "string" || !/^[0-9a-f-]{36}$/i.test(caseId)) return respond({error:"Invalid case_id"},400);
-    if (body?.consent_to_google_gemini !== true) return respond({error:"Explicit consent_to_google_gemini=true is required before sending evidence to Google Gemini."},403);
 
-    const {data:caseRow,error:caseError} = await admin.from("referee_cases")
-      .select("id,created_by,title,competition,season,minute,incident_description,match_context,status")
-      .eq("id",caseId).eq("created_by",userId).single();
-    if (caseError || !caseRow) return respond({error:"Case not found"},404);
-
-    const consentAt = new Date().toISOString();
-    const {error:consentError} = await admin.from("referee_cases")
-      .update({ai_processing_consent_at:consentAt,ai_processing_consent_version:CONSENT_VERSION})
-      .eq("id",caseId).eq("created_by",userId);
-    if (consentError) return respond({error:"Could not persist AI processing consent"},500);
-
-    // Recover runs abandoned by a platform timeout before enforcing the one-active-run-per-case constraint.
-    const staleBefore = new Date(Date.now() - 5 * 60 * 1000).toISOString();
-    const {error:staleRunError} = await admin.from("analysis_runs")
-      .update({status:"failed",error_code:"stale_run_recovered_after_timeout",finished_at:consentAt,updated_at:consentAt})
-      .eq("case_id",caseId).eq("user_id",userId).eq("status","processing")
-      .lt("started_at",staleBefore);
-    if (staleRunError) return respond({error:"Could not recover a stale analysis run safely."},500);
-
-    const {data:run,error:runError} = await admin.from("analysis_runs")
-      .insert({case_id:caseId,user_id:userId,status:"processing",model,prompt_version:"nova-ref-evidence-fusion-v5",started_at:consentAt})
-      .select("id").single();
-    if (runError || !run) return respond({error:runError?.code==="23505"?"An analysis is already running for this case.":"Could not register analysis run."},runError?.code==="23505"?409:500);
-    runId = run.id;
-
-    const backgroundRunId = run.id;
-    const backgroundTask = (async () => {
-      const temporaryGeminiFiles: string[] = [];
-      try {
       const {data:evidence,error:evidenceError} = await admin.from("case_evidence")
         .select("id,storage_path,original_filename,mime_type,size_bytes")
         .eq("case_id",caseId).eq("created_by",userId).order("created_at",{ascending:true});
@@ -343,12 +404,12 @@ Deno.serve(async (req: Request) => {
       result.official_reference_links=officialReferenceLinks;
       result.evidence_integrity=evidenceDetails;
       result.model=model;
-      result.prompt_version="nova-ref-evidence-fusion-v5";
+      result.prompt_version="nova-ref-evidence-fusion-v6";
       result.disclaimer_ar="تحليل مساعد وليس قرارًا تحكيميًا رسميًا. يجب مراجعة الأدلة بصريًا بواسطة مختص.";
       result.disclaimer_en="Advisory analysis, not an official referee decision. A qualified reviewer should inspect the evidence.";
   
       const {error:analysisSaveError} = await admin.from("case_analyses").insert({
-        case_id:caseId,created_by:userId,model,prompt_version:"nova-ref-evidence-fusion-v5",
+        case_id:caseId,created_by:userId,model,prompt_version:"nova-ref-evidence-fusion-v6",
         result,source_snapshot:sourceSnapshot
       });
       if (analysisSaveError) throw new Error("Analysis generated but could not be saved.");
@@ -366,26 +427,27 @@ Deno.serve(async (req: Request) => {
         case_id:caseId,actor_id:userId,action:"analysis_generated",
         details:{model,prompt_version:"nova-ref-evidence-fusion-v5",analysis_mode:analysisMode,evidence_count:evidenceDetails.length,consent_version:CONSENT_VERSION}
       });
-      await admin.from("analysis_runs").update({status:"succeeded",finished_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",backgroundRunId);
+      await admin.from("analysis_runs").update({status:"succeeded",finished_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",runId);
+    const {error:completeError} = await admin.rpc("complete_nova_ref_analysis_job",{p_msg_id:workerMessageId});
+    if (completeError) throw new Error("Analysis completed but queue acknowledgement failed; it will be safely retried.");
+    return respond({ok:true,processed:1,run_id:runId,analysis_mode:analysisMode,evidence_processed_count:evidenceDetails.length,verified_passage_count:sourceSnapshot.length},200);
   
-      } catch (backgroundError) {
-        const message = backgroundError instanceof Error ? backgroundError.message : "Unexpected analysis failure.";
-        await admin.from("analysis_runs").update({
-          status:"failed",error_code:message.slice(0,180),
-          finished_at:new Date().toISOString(),updated_at:new Date().toISOString()
-        }).eq("id",backgroundRunId).eq("case_id",caseId).eq("user_id",userId);
-        console.error("NOVA REF background analysis failed", {requestId,runId:backgroundRunId,error:message.slice(0,300)});
-      } finally {
-        for (const fileName of temporaryGeminiFiles) {
-          try { await fetch("https://generativelanguage.googleapis.com/v1beta/"+fileName,{method:"DELETE",headers:{"x-goog-api-key":geminiKey}}); } catch {}
-        }
-      }
-    })();
-    EdgeRuntime.waitUntil(backgroundTask);
-    return respond({ok:true,queued:true,run_id:backgroundRunId,model},202);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unexpected analysis failure.";
-    if (runId) await admin.from("analysis_runs").update({status:"failed",error_code:message.slice(0,180),finished_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",runId);
+    if (runId) {
+      const retryable = /HTTP (429|500|502|503|504)|timed out|timeout|temporarily unavailable|queue acknowledgement failed/i.test(message);
+      if (isWorker && workerMessageId !== null && retryable && workerReadCt < 3) {
+        await admin.from("analysis_runs").update({status:"queued",error_code:message.slice(0,180),updated_at:new Date().toISOString()}).eq("id",runId).eq("case_id",caseId).eq("user_id",userId);
+      } else {
+        await admin.from("analysis_runs").update({status:"failed",error_code:message.slice(0,180),finished_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",runId).eq("case_id",caseId).eq("user_id",userId);
+        if (isWorker && workerMessageId !== null) await admin.rpc("archive_nova_ref_analysis_job",{p_msg_id:workerMessageId});
+      }
+    }
+    console.error("NOVA REF analysis request failed",{requestId,runId,error:message.slice(0,300)});
     return respond({error:message},500);
+  } finally {
+    for (const fileName of temporaryGeminiFiles) {
+      try { await fetch("https://generativelanguage.googleapis.com/v1beta/"+fileName,{method:"DELETE",headers:{"x-goog-api-key":geminiKey}}); } catch {}
+    }
   }
 });
