@@ -59,17 +59,6 @@ Deno.serve(async (req: Request) => {
     return respond({error:"Server configuration incomplete. Set SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY and GEMINI_API_KEY as Edge Function secrets."},503);
   }
 
-  const userClient = createClient(supabaseUrl, anonKey, {
-    global:{headers:{Authorization:authHeader}},
-    auth:{persistSession:false,autoRefreshToken:false}
-  });
-  const {data:userData,error:userError} = await userClient.auth.getUser();
-  if (userError || !userData.user) return respond({error:"Unauthorized"},401);
-  const userMetadata = userData.user.user_metadata ?? {};
-  if (userMetadata.age_confirmed_18_plus !== true || userMetadata.professional_use_confirmed !== true) {
-    return respond({error:"Your account must record 18+ age confirmation and professional/business refereeing use before Gemini API access."},403);
-  }
-  const userId = userData.user.id;
   const admin = createClient(supabaseUrl, serviceKey, {auth:{persistSession:false,autoRefreshToken:false}});
   let userId = "";
   let caseId = "";
