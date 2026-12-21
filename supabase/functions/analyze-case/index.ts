@@ -401,17 +401,6 @@ Deno.serve(async (req: Request) => {
         ? "Geometry integrity gate: this build has no validated multi-frame camera calibration and tracking pipeline. No offside line, coordinates, or metric distances are verified; a conclusive offside verdict is withheld."
         : "No verified geometric measurements are provided for this incident."
     };
-    if (isOffsideCase) {
-      result.geometry_analysis_ar = result.geometry_integrity.note_ar;
-      result.geometry_analysis_en = result.geometry_integrity.note_en;
-      result.offside_analysis_ar = "النتيجة غير حاسمة هندسيًا. يمكن عرض الملاحظات المرئية فقط، لكن تحديد لحظة لعب الكرة وموضع المهاجم وآخر ثاني مدافع وخط التسلل يحتاج إلى معايرة وتتبع موثوق غير متصلين حاليًا.";
-      result.offside_analysis_en = "Geometrically inconclusive. Only qualitative visual observations may be shown; establishing the ball-played frame, attacker position, second-last opponent, and offside line requires a validated calibration/tracking pipeline that is not connected in this build.";
-      result.outcome_ar = "غير حاسم — لا تتوفر أدلة هندسية كافية لتأكيد أو نفي التسلل.";
-      result.outcome_en = "Inconclusive — insufficient calibrated geometric evidence to confirm or rule out offside.";
-      result.decision_status = "inconclusive_insufficient_geometry";
-      result.confidence = "low";
-      result.confidence_calibration = "Offside geometry is not calibrated or independently verified; AI-only confidence is low.";
-    }
 
       if (!sourceSnapshot.length) {
         result.confidence="low";
@@ -464,6 +453,25 @@ Deno.serve(async (req: Request) => {
         result.legal_analysis_en = "No verified and permitted official law text is available for this incident.";
         result.legal_analysis = result.legal_analysis_ar;
         result.applicable_law = result.legal_analysis_ar;
+      }
+      if (isOffsideCase) {
+        result.geometry_analysis_ar = result.geometry_integrity.note_ar;
+        result.geometry_analysis_en = result.geometry_integrity.note_en;
+        result.geometry_analysis = result.geometry_integrity.note_ar;
+        result.offside_analysis_ar = "النتيجة غير حاسمة هندسيًا. يمكن عرض الملاحظات المرئية فقط، لكن تحديد لحظة لعب الكرة وموضع المهاجم وآخر ثاني مدافع وخط التسلل يحتاج إلى معايرة وتتبع موثوق غير متصلين حاليًا.";
+        result.offside_analysis_en = "Geometrically inconclusive. Only qualitative visual observations may be shown; establishing the ball-played frame, attacker position, second-last opponent, and offside line requires a validated calibration/tracking pipeline that is not connected in this build.";
+        result.offside_analysis = result.offside_analysis_ar;
+        result.measurements = [];
+        result.offside_line = "غير متاح — لا توجد معايرة هندسية موثوقة / Unavailable — no validated calibration";
+        result.second_last_opponent = "غير قابل للتحقق من الأدلة الحالية / Not verifiable";
+        result.key_moment_timestamp = "غير محدد — لا توجد دقة إطار موثقة / Unverified";
+        result.key_moment = result.key_moment_timestamp;
+        result.outcome_ar = "غير حاسم — لا تتوفر أدلة هندسية كافية لتأكيد أو نفي التسلل.";
+        result.outcome_en = "Inconclusive — insufficient calibrated geometric evidence to confirm or rule out offside.";
+        result.outcome = result.outcome_ar;
+        result.decision_status = "inconclusive_insufficient_geometry";
+        result.confidence = "low";
+        result.confidence_calibration = "Offside geometry is not calibrated or independently verified; AI-only confidence is low.";
       }
       result.source_edition=requestedEdition;
       result.source_edition_selection_basis=editionSelectionBasis;
