@@ -36,6 +36,11 @@ assert.ok(analysis.includes('result.confidence="low"') && analysis.includes('res
   'No-source legal analysis must be downgraded and have no verified citations.');
 assert.ok(analysis.includes('official_reference_links=officialReferenceLinks'),
   'Date-matched IFAB edition links must be exposed separately from licensed passage citations.');
+assert.ok(intake.includes('match_date:matchDate||null') && analysis.includes('caseRow.match_date'),
+  'The actual match date must be persisted and used to select the historical IFAB edition.');
+assert.ok(analysis.includes('source_edition_selection_basis=editionSelectionBasis'),
+  'Reports must disclose whether the IFAB edition was selected by exact match date or provisional season fallback.');
+
 assert.ok(analysis.includes('if (result.confidence === "high") result.confidence = "medium"'),
   'AI-only confidence must be capped until qualified human review.');
 
