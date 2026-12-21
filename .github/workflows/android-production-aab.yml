@@ -329,7 +329,7 @@ jobs:
           BADGING="$("$AAPT" dump badging "$APK")"
           grep -q "package: name='com.novaref.app'" <<<"$BADGING"
           grep -q "versionCode='$NOVA_REF_VERSION_CODE'" <<<"$BADGING"
-          grep -q "versionName='2.0.1'" <<<"$BADGING"
+          grep -q "versionName='2.0.2'" <<<"$BADGING"
           APK_CERT_SHA256="$(awk -F': ' '/certificate SHA-256 digest:/ {print $NF; exit}' apk-signature-verification.txt | tr -d ':' | tr '[:lower:]' '[:upper:]')"
           AAB_CERT_SHA256="$(keytool -printcert -jarfile "$AAB" | awk '/SHA256:/ {print $2; exit}' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
           if [[ -z "$APK_CERT_SHA256" || -z "$AAB_CERT_SHA256" ]]; then
@@ -342,9 +342,9 @@ jobs:
           fi
           echo "APK and AAB signatures verified against the original NOVA REF upload certificate."
           mkdir -p dist
-          cp "$APK" dist/NOVA-REF-2.0.1-release.apk
-          cp "$AAB" dist/NOVA-REF-2.0.1-production.aab
-          (cd dist && sha256sum NOVA-REF-2.0.1-release.apk NOVA-REF-2.0.1-production.aab > SHA256SUMS.txt)
+          cp "$APK" dist/NOVA-REF-2.0.2-release.apk
+          cp "$AAB" dist/NOVA-REF-2.0.2-production.aab
+          (cd dist && sha256sum NOVA-REF-2.0.2-release.apk NOVA-REF-2.0.2-production.aab > SHA256SUMS.txt)
           ls -lh dist/
           echo "verified=true" >> "$GITHUB_OUTPUT"
 
@@ -354,8 +354,8 @@ jobs:
         with:
           name: nova-ref-android-production-aab
           path: |
-            dist/NOVA-REF-2.0.1-release.apk
-            dist/NOVA-REF-2.0.1-production.aab
+            dist/NOVA-REF-2.0.2-release.apk
+            dist/NOVA-REF-2.0.2-production.aab
             dist/SHA256SUMS.txt
             apk-signature-verification.txt
             aab-signature-verification.txt
@@ -403,7 +403,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
           script: |
             set -euo pipefail
-            NEW_APK="$GITHUB_WORKSPACE/dist/NOVA-REF-2.0.1-release.apk"
+            NEW_APK="$GITHUB_WORKSPACE/dist/NOVA-REF-2.0.2-release.apk"
             adb wait-for-device
             echo "Installing previous signed NOVA REF release."
             adb install "$PREVIOUS_APK"
