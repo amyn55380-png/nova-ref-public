@@ -25,6 +25,9 @@ assert.ok(analysis.includes('archive_nova_ref_analysis_job') && analysis.include
   'Failed queue jobs must have bounded retries and an archive path.');
 assert.ok(analysis.includes('queue:"supabase-pgmq"') && !analysis.includes('EdgeRuntime.waitUntil'),
   'Video analysis must use the durable pgmq queue, not an in-memory background task.');
+assert.ok(analysis.includes('const MODEL_DEFAULT = "gemini-3.8-flash"') && analysis.includes('const model = MODEL_DEFAULT;') && !analysis.includes('Deno.env.get("GEMINI_MODEL")'),
+  'The analysis engine must stay on the free-tier model and must not accept a paid-model override.');
+
 
 assert.ok(analysis.includes('consent_to_google_gemini !== true'), 'The function must require explicit provider consent.');
 assert.ok(analysis.includes('official_sources.is_active'), 'Only active source records may be considered.');
