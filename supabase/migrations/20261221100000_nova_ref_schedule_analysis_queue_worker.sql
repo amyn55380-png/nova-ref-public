@@ -37,7 +37,7 @@ begin
           )
         ),
         body := jsonb_build_object('worker', true),
-        timeout_milliseconds := 5000
+        timeout_milliseconds := 145000
       ) as request_id;
     $job$
   );
