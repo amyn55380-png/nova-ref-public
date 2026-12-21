@@ -103,7 +103,7 @@ Deno.serve(async (req: Request) => {
         throw new Error("The account no longer satisfies the required age and professional-use confirmations.");
       }
       const {data:ownedCase,error:ownedCaseError} = await admin.from("referee_cases")
-        .select("id,created_by,title,competition,season,minute,incident_description,match_context,status,ai_processing_consent_at,ai_processing_consent_version")
+        .select("id,created_by,title,competition,season,match_date,minute,incident_description,match_context,status,ai_processing_consent_at,ai_processing_consent_version")
         .eq("id",caseId).eq("created_by",userId).single();
       if (ownedCaseError || !ownedCase) throw new Error("Queued case no longer exists or is not owned by the requesting user.");
       if (!ownedCase.ai_processing_consent_at || ownedCase.ai_processing_consent_version !== CONSENT_VERSION) {
@@ -156,7 +156,7 @@ Deno.serve(async (req: Request) => {
       caseId = String(body.case_id ?? "");
       if (!/^[0-9a-f-]{36}$/i.test(caseId)) return respond({error:"Invalid case_id"},400);
       const {data:ownedCase,error:caseError} = await admin.from("referee_cases")
-        .select("id,created_by,title,competition,season,minute,incident_description,match_context,status")
+        .select("id,created_by,title,competition,season,match_date,minute,incident_description,match_context,status")
         .eq("id",caseId).eq("created_by",userId).single();
       if (caseError || !ownedCase) return respond({error:"Case not found"},404);
       caseRow = ownedCase;
@@ -221,10 +221,21 @@ Deno.serve(async (req: Request) => {
       // Expose official edition metadata as outbound references only. These records are
       // intentionally not treated as licensed passage text and cannot ground legal conclusions.
       const seasonText = String(caseRow.season ?? "");
-      const editionMatch = seasonText.match(/^(\d{4})\/(\d{2}|\d{4})$/);
-      const requestedEdition = editionMatch
-        ? editionMatch[1] + "/" + editionMatch[2].slice(-2)
+      const seasonMatch = seasonText.match(/^(\d{4})\/(\d{2}|\d{4})$/);
+      const seasonEdition = seasonMatch ? seasonMatch[1] + "/" + seasonMatch[2].slice(-2) : null;
+      const matchDate = String(caseRow.match_date ?? "").slice(0,10);
+      const matchDateMs = matchDate ? Date.parse(matchDate + "T00:00:00Z") : Number.NaN;
+      const effectiveEditions = [
+        {edition:"2026/27",effective:"2026-07-01"},
+        {edition:"2025/26",effective:"2025-07-01"},
+        {edition:"2024/25",effective:"2024-07-01"},
+        {edition:"2023/24",effective:"2023-07-01"}
+      ];
+      const dateEdition = Number.isFinite(matchDateMs)
+        ? effectiveEditions.find(item=>matchDateMs>=Date.parse(item.effective+"T00:00:00Z"))?.edition ?? null
         : null;
+      const requestedEdition = dateEdition ?? seasonEdition;
+      const editionSelectionBasis = dateEdition ? "match_date" : seasonEdition ? "season_fallback_provisional" : "unresolved";
       let officialReferenceLinks: Record<string,unknown>[] = [];
       if (requestedEdition) {
         const {data:sourceRows,error:sourceRowsError} = await admin.from("official_sources")
@@ -241,6 +252,7 @@ Deno.serve(async (req: Request) => {
           rights_status:source.content_rights_status,
           ingestion_status:source.ingestion_status,
           reference_type:"metadata_only_external_link",
+          selection_basis:editionSelectionBasis,
           legal_text_reproduced:false
         }));
       }
@@ -406,6 +418,8 @@ Deno.serve(async (req: Request) => {
         result.applicable_law = result.legal_analysis_ar;
       }
       result.source_edition=requestedEdition;
+      result.source_edition_selection_basis=editionSelectionBasis;
+      result.match_date=matchDate||null;
       result.official_reference_links=officialReferenceLinks;
       result.evidence_integrity=evidenceDetails;
       result.model=model;
