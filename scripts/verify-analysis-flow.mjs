@@ -17,6 +17,15 @@ assert.ok(intake.includes("if(consentToAI&&!uploadProblems.length)"),
   'External AI processing must remain gated by explicit consent and complete evidence upload.');
 
 assert.ok(analysis.includes('auth.getUser()'), 'The function must authenticate the user JWT.');
+assert.ok(analysis.includes('verify_nova_ref_analysis_worker_token') && analysis.includes('claim_nova_ref_analysis_job'),
+  'Queue workers must authenticate with the private Vault token and claim durable queue messages.');
+assert.ok(analysis.includes('enqueue_nova_ref_analysis_job') && analysis.includes('complete_nova_ref_analysis_job'),
+  'User requests must enqueue jobs and workers must acknowledge only completed jobs.');
+assert.ok(analysis.includes('archive_nova_ref_analysis_job') && analysis.includes('workerReadCt < 3'),
+  'Failed queue jobs must have bounded retries and an archive path.');
+assert.ok(analysis.includes('queue:"supabase-pgmq"') && !analysis.includes('EdgeRuntime.waitUntil'),
+  'Video analysis must use the durable pgmq queue, not an in-memory background task.');
+
 assert.ok(analysis.includes('consent_to_google_gemini !== true'), 'The function must require explicit provider consent.');
 assert.ok(analysis.includes('official_sources.is_active'), 'Only active source records may be considered.');
 assert.ok(analysis.includes('content_rights_status') && analysis.includes('ingestion_status === "ready"'),
