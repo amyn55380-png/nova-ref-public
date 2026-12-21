@@ -1,7 +1,7 @@
 import {useState} from 'react';
 import {Alert,ScrollView,Text,TextInput,TouchableOpacity,View,ActivityIndicator,Switch} from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import EvidenceVideoPlayer from '@/components/EvidenceVideoPlayer';
+import EvidenceVideoPlayer from '../../components/EvidenceVideoPlayer';
 import {supabase} from '@/lib/supabase';
 
 type Analysis={video_analysis_status?:string;video_filenames?:string[];video_observations?:{file_name?:string;timestamp:string;observation:string;visibility:string}[];image_analysis_status?:string;image_filenames?:string[];image_observations?:{file_name:string;observation:string;visibility:string}[];evidence_integrity?:{file_name:string;sha256:string;algorithm:string;scope:string}[];analysis_mode?:'official_grounded'|'editorial_preliminary';official_law_status?:string;summary:string;applicable_law:string;facts_assumed:string[];missing_evidence:string[];reasoning:string[];outcome:string;confidence:string;citations:{source_title:string;source_url:string;pinpoint:string;passage_hash:string}[];disclaimer:string};
