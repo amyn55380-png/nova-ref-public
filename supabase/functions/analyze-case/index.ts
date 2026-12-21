@@ -97,7 +97,7 @@ Deno.serve(async (req: Request) => {
     if (body?.consent_to_google_gemini !== true) return respond({error:"Explicit consent_to_google_gemini=true is required before sending evidence to Google Gemini."},403);
 
     const {data:caseRow,error:caseError} = await admin.from("referee_cases")
-      .select("id,created_by,title,competition,minute,incident_description,match_context,status")
+      .select("id,created_by,title,competition,season,minute,incident_description,match_context,status")
       .eq("id",caseId).eq("created_by",userId).single();
     if (caseError || !caseRow) return respond({error:"Case not found"},404);
 
@@ -148,6 +148,32 @@ Deno.serve(async (req: Request) => {
         page_number:p.page_number,language:p.language,passage_text:p.passage_text,source
       };
     });
+    // Expose official edition metadata as outbound references only. These records are
+    // intentionally not treated as licensed passage text and cannot ground legal conclusions.
+    const seasonText = String(caseRow.season ?? "");
+    const editionMatch = seasonText.match(/^(\d{4})\/(\d{2}|\d{4})$/);
+    const requestedEdition = editionMatch
+      ? editionMatch[1] + "/" + editionMatch[2].slice(-2)
+      : null;
+    let officialReferenceLinks: Record<string,unknown>[] = [];
+    if (requestedEdition) {
+      const {data:sourceRows,error:sourceRowsError} = await admin.from("official_sources")
+        .select("slug,publisher,title,canonical_url,edition,content_rights_status,ingestion_status")
+        .eq("edition",requestedEdition)
+        .eq("publisher","The International Football Association Board (IFAB)");
+      if (sourceRowsError) throw new Error("Could not load official IFAB edition references.");
+      officialReferenceLinks = (sourceRows ?? []).map((source:any)=>({
+        slug:source.slug,
+        publisher:source.publisher,
+        title:source.title,
+        canonical_url:source.canonical_url,
+        edition:source.edition,
+        rights_status:source.content_rights_status,
+        ingestion_status:source.ingestion_status,
+        reference_type:"metadata_only_external_link",
+        legal_text_reproduced:false
+      }));
+    }
     const evidenceParts: Record<string,unknown>[] = [];
     const evidenceDetails: Record<string,unknown>[] = [];
     let downloadedBytes = 0;
@@ -224,6 +250,7 @@ Deno.serve(async (req: Request) => {
       analysisMode==="editorial_preliminary" ? "No verified official law passages are supplied. Confidence must be low; citations must be empty; outcome must be marked preliminary." : "Cite only the exact supplied verified official passages.",
       "CASE CONTEXT: "+JSON.stringify({title:caseRow.title,competition:caseRow.competition,minute:caseRow.minute,match_context:caseRow.match_context,incident_description:caseRow.incident_description}),
       "VERIFIED OFFICIAL PASSAGES: "+JSON.stringify(sourceSnapshot),
+      "OFFICIAL EDITION REFERENCE METADATA (links only; not licensed passage text): "+JSON.stringify(officialReferenceLinks),
       "EVIDENCE METADATA: "+JSON.stringify(evidenceDetails)
     ].join("\n\n");
 
@@ -304,6 +331,8 @@ Deno.serve(async (req: Request) => {
       result.legal_analysis = result.legal_analysis_ar;
       result.applicable_law = result.legal_analysis_ar;
     }
+    result.source_edition=requestedEdition;
+    result.official_reference_links=officialReferenceLinks;
     result.evidence_integrity=evidenceDetails;
     result.model=model;
     result.prompt_version="nova-ref-evidence-fusion-v5";
