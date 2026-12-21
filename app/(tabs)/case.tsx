@@ -118,7 +118,7 @@ export default function NewCaseScreen(){
   {field('وصف الواقعة / Incident description',description,setDescription,true)}
   <View style={{backgroundColor:'#111B2B',borderColor:'#293A52',borderWidth:1,borderRadius:14,padding:14,gap:10}}>
    <Text style={{color:'white',fontWeight:'800'}}>أدلة الحالة / Case evidence</Text>
-   <Text style={{color:'#AAB8CC',fontSize:12,lineHeight:19}}>يمكن إرفاق حتى 4 صور أو فيديوهات مدعومة. الحد الإجمالي للملفات المرسلة للتحليل 50 ميجابايت. يحلل النظام الصور ومقاطع MP4/MOV/WebM معًا، ويقارن الزوايا عند إمكان مطابقة الحدث. تُسجل بصمة SHA-256 للملفات التي تمت معالجتها.</Text>
+   <Text style={{color:'#AAB8CC',fontSize:12,lineHeight:19}}>يمكن إرفاق حتى 4 صور أو فيديوهات مدعومة. الحد الإجمالي للملفات المرسلة للتحليل 50 ميجابايت. يحلل النظام الصور ومقاطع MP4/MOV المدعومة معًا، ويقارن الزوايا عند إمكان مطابقة الحدث. تُسجل بصمة SHA-256 للملفات التي تمت معالجتها.</Text>
    <TouchableOpacity onPress={chooseEvidence} disabled={busy} style={{borderWidth:1,borderColor:'#70D6C5',padding:13,borderRadius:10,alignItems:'center'}}><Text style={{color:'#70D6C5',fontWeight:'800'}}>اختيار صور أو فيديو / Choose media</Text></TouchableOpacity>
    {assets.map((asset,index)=><Text key={asset.assetId||asset.uri} style={{color:'#DCE6F4',fontSize:12}}>{index+1}. {asset.fileName||asset.uri.split('/').pop()} {asset.fileSize?'· '+(asset.fileSize/1024/1024).toFixed(1)+' MB':''}</Text>)}
   </View>
