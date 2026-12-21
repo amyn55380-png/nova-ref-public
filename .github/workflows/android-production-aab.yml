@@ -348,6 +348,19 @@ jobs:
           ls -lh dist/
           echo "verified=true" >> "$GITHUB_OUTPUT"
 
+      - name: Upload signed production bundle
+        if: ${{ always() && steps.verify_release.outputs.verified == 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: nova-ref-android-production-aab
+          path: |
+            dist/NOVA-REF-2.0.1-release.apk
+            dist/NOVA-REF-2.0.1-production.aab
+            dist/SHA256SUMS.txt
+            apk-signature-verification.txt
+            aab-signature-verification.txt
+          if-no-files-found: error
+          retention-days: 30
       - name: Retrieve previous signed release for upgrade test
         id: previous_release
         continue-on-error: true
@@ -429,16 +442,3 @@ jobs:
             sed -i '/^NOVA_UPLOAD_/d' android/gradle.properties
           fi
 
-      - name: Upload signed production bundle
-        if: ${{ always() && steps.verify_release.outputs.verified == 'true' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: nova-ref-android-production-aab
-          path: |
-            dist/NOVA-REF-2.0.1-release.apk
-            dist/NOVA-REF-2.0.1-production.aab
-            dist/SHA256SUMS.txt
-            apk-signature-verification.txt
-            aab-signature-verification.txt
-          if-no-files-found: error
-          retention-days: 30
