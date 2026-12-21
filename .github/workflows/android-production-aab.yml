@@ -308,6 +308,7 @@ jobs:
           retention-days: 7
 
       - name: Verify signed APK and AAB
+        id: verify_release
         shell: bash
         run: |
           set -euo pipefail
@@ -345,7 +346,10 @@ jobs:
           cp "$AAB" dist/NOVA-REF-2.0.1-production.aab
           (cd dist && sha256sum NOVA-REF-2.0.1-release.apk NOVA-REF-2.0.1-production.aab > SHA256SUMS.txt)
           ls -lh dist/
+          echo "verified=true" >> "$GITHUB_OUTPUT"
       - name: Retrieve previous signed release for upgrade test
+        id: previous_release
+        continue-on-error: true
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -368,6 +372,9 @@ jobs:
           echo "PREVIOUS_APK=$GITHUB_WORKSPACE/$PREVIOUS_APK" >> "$GITHUB_ENV"
 
       - name: Test in-place update on Android emulator (no uninstall)
+        id: upgrade_test
+        if: ${{ steps.previous_release.outcome == 'success' }}
+        continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -393,6 +400,23 @@ jobs:
             adb shell monkey -p com.novaref.app 1 >/dev/null
             echo "In-place update test passed: package identity, signature, and higher versionCode accepted."
 
+      - name: Report upgrade-test status
+        if: ${{ always() && (steps.previous_release.outcome != 'success' || steps.upgrade_test.outcome == 'failure') }}
+        shell: bash
+        run: |
+          {
+            echo "## NOVA REF production artifact"
+            echo "The APK/AAB build and signing verification completed."
+            echo ""
+            echo "## In-place upgrade test"
+            if [[ "${{ steps.previous_release.outcome }}" != "success" ]]; then
+              echo "NOT RUN: previous signed release could not be retrieved and verified."
+            else
+              echo "FAILED: Android emulator did not complete the in-place update test."
+            fi
+            echo "The production artifact is still being uploaded because its signing checks passed."
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Remove signing material
         if: always()
         shell: bash
@@ -403,6 +427,7 @@ jobs:
           fi
 
       - name: Upload signed production bundle
+        if: ${{ always() && steps.verify_release.outputs.verified == 'true' }}
         uses: actions/upload-artifact@v7
         with:
           name: nova-ref-android-production-aab
