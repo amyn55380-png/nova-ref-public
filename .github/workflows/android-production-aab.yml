@@ -1,4 +1,4 @@
- name: NOVA REF Android Production AAB
+name: NOVA REF Android Production AAB
 
 on:
   workflow_dispatch:
