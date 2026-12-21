@@ -260,7 +260,7 @@ Deno.serve(async (req: Request) => {
       // IFAB Circular 28 permits some competitions to implement the 2024/25
       // changes before 1 July 2024. Link the circular for that transition window,
       // but never assume the competition actually adopted the changes.
-      if (matchDate >= "2024-03-02" && matchDate < "2024-07-01") {
+      if (matchDate >= "2024-03-21" && matchDate < "2024-07-01") {
         const {data:circular,error:circularError} = await admin.from("official_sources")
           .select("slug,publisher,title,canonical_url,edition,content_rights_status,ingestion_status")
           .eq("slug","ifab-circular-28-2024-en").maybeSingle();
@@ -501,7 +501,7 @@ Deno.serve(async (req: Request) => {
       await admin.from("referee_cases").update({status:"analyzed"}).eq("id",caseId).eq("created_by",userId);
       await admin.from("case_audit_log").insert({
         case_id:caseId,actor_id:userId,action:"analysis_generated",
-        details:{model,prompt_version:"nova-ref-evidence-fusion-v5",analysis_mode:analysisMode,evidence_count:evidenceDetails.length,consent_version:CONSENT_VERSION}
+        details:{model,prompt_version:"nova-ref-evidence-fusion-v6",analysis_mode:analysisMode,evidence_count:evidenceDetails.length,consent_version:CONSENT_VERSION}
       });
       await admin.from("analysis_runs").update({status:"succeeded",finished_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",runId);
     const {error:completeError} = await admin.rpc("complete_nova_ref_analysis_job",{p_msg_id:workerMessageId});
