@@ -49,7 +49,7 @@ assert.ok(analysis.includes('ifab-circular-28-2024-en') && analysis.includes('co
 
 assert.ok(analysis.includes('if (result.confidence === "high") result.confidence = "medium"'),
   'AI-only confidence must be capped until qualified human review.');
-assert.ok(analysis.includes('inconclusive_insufficient_geometry') && analysis.includes('geometry_integrity.offside_line_verified') && analysis.includes('result.measurements = []'),
+assert.ok(analysis.includes('inconclusive_insufficient_geometry') && analysis.includes('offside_line_verified: false') && analysis.includes('result.measurements = []'),
   'Offside cases must not emit a conclusive verdict or uncalibrated geometry measurements.');
 assert.ok(report.includes('geometry_integrity') && detail.includes('geometry_integrity?.note_ar'),
   'Geometry integrity warnings must be visible in the report and case detail screens.');
