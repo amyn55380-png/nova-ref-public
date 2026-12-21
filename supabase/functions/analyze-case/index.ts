@@ -104,7 +104,7 @@ Deno.serve(async (req: Request) => {
         throw new Error("The account no longer satisfies the required age and professional-use confirmations.");
       }
       const {data:ownedCase,error:ownedCaseError} = await admin.from("referee_cases")
-        .select("id,created_by,title,competition,season,match_date,minute,incident_description,match_context,status,ai_processing_consent_at,ai_processing_consent_version")
+        .select("id,created_by,title,competition,season,match_date,minute,incident_type,incident_description,match_context,status,ai_processing_consent_at,ai_processing_consent_version")
         .eq("id",caseId).eq("created_by",userId).single();
       if (ownedCaseError || !ownedCase) throw new Error("Queued case no longer exists or is not owned by the requesting user.");
       if (!ownedCase.ai_processing_consent_at || ownedCase.ai_processing_consent_version !== CONSENT_VERSION) {
@@ -157,7 +157,7 @@ Deno.serve(async (req: Request) => {
       caseId = String(body.case_id ?? "");
       if (!/^[0-9a-f-]{36}$/i.test(caseId)) return respond({error:"Invalid case_id"},400);
       const {data:ownedCase,error:caseError} = await admin.from("referee_cases")
-        .select("id,created_by,title,competition,season,match_date,minute,incident_description,match_context,status")
+        .select("id,created_by,title,competition,season,match_date,minute,incident_type,incident_description,match_context,status")
         .eq("id",caseId).eq("created_by",userId).single();
       if (caseError || !ownedCase) return respond({error:"Case not found"},404);
       caseRow = ownedCase;
@@ -387,6 +387,32 @@ Deno.serve(async (req: Request) => {
       // for a qualified human review; AI-only output is capped at medium.
       if (result.confidence === "high") result.confidence = "medium";
       result.confidence_calibration = "AI self-reported confidence is uncalibrated; high confidence requires qualified human review.";
+    const incidentKey = [caseRow.incident_type,caseRow.title,caseRow.incident_description].filter(Boolean).join(" ").toLowerCase();
+    const isOffsideCase = incidentKey.includes("offside") || incidentKey.includes("تسلل");
+    result.geometry_integrity = {
+      status: isOffsideCase ? "not_calibrated" : "not_applicable",
+      offside_line_verified: false,
+      metric_measurements_available: false,
+      calibration_method: "none",
+      note_ar: isOffsideCase
+        ? "بوابة النزاهة الهندسية: لا يوجد في النسخة الحالية مسار معايرة وتتبع مكاني موثوق متعدد الإطارات؛ لذلك لا نعتمد خط تسلل أو إحداثيات أو مسافات، ولا نصدر حكم تسلل قاطع."
+        : "لا توجد قياسات هندسية معتمدة ضمن هذه الحالة.",
+      note_en: isOffsideCase
+        ? "Geometry integrity gate: this build has no validated multi-frame camera calibration and tracking pipeline. No offside line, coordinates, or metric distances are verified; a conclusive offside verdict is withheld."
+        : "No verified geometric measurements are provided for this incident."
+    };
+    if (isOffsideCase) {
+      result.geometry_analysis_ar = result.geometry_integrity.note_ar;
+      result.geometry_analysis_en = result.geometry_integrity.note_en;
+      result.offside_analysis_ar = "النتيجة غير حاسمة هندسيًا. يمكن عرض الملاحظات المرئية فقط، لكن تحديد لحظة لعب الكرة وموضع المهاجم وآخر ثاني مدافع وخط التسلل يحتاج إلى معايرة وتتبع موثوق غير متصلين حاليًا.";
+      result.offside_analysis_en = "Geometrically inconclusive. Only qualitative visual observations may be shown; establishing the ball-played frame, attacker position, second-last opponent, and offside line requires a validated calibration/tracking pipeline that is not connected in this build.";
+      result.outcome_ar = "غير حاسم — لا تتوفر أدلة هندسية كافية لتأكيد أو نفي التسلل.";
+      result.outcome_en = "Inconclusive — insufficient calibrated geometric evidence to confirm or rule out offside.";
+      result.decision_status = "inconclusive_insufficient_geometry";
+      result.confidence = "low";
+      result.confidence_calibration = "Offside geometry is not calibrated or independently verified; AI-only confidence is low.";
+    }
+
       if (!sourceSnapshot.length) {
         result.confidence="low";
         result.citations=[];
