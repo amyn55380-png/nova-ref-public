@@ -15,12 +15,14 @@
 - Service-role-only RPCs exist: verify worker token, enqueue, claim, complete, archive.
 - Vault contains only the worker URL, private worker token, and public publishable API key names; secret values must never be printed or committed.
 - Cron job `nova-ref-analysis-worker` is active and scheduled once per minute.
-- `analyze-case` deployed as version 17 with gateway JWT verification disabled only because it performs its own user JWT validation and private worker-token validation. The worker endpoint is not anonymous.
+- `analyze-case` deployed as version 20 with gateway JWT verification disabled only because it performs its own user JWT validation and private worker-token validation. The worker endpoint is not anonymous.
 - A direct worker smoke test returned HTTP 200 with `{ok:true, processed:0}` while the queue was empty. This proves the worker route and Vault token validation work; it does not prove Gemini video analysis.
+- A negative worker-authentication test with an invalid bearer token returned HTTP 401. The cron worker has repeatedly returned HTTP 200 after deployment.
 
 ## Free-plan constraints
 - Supabase Free Edge Functions have a 150-second wall-clock cap and 256 MB memory cap. The worker request timeout is 145 seconds to leave a safety margin.
 - The analysis path currently caps combined evidence at 50 MB and at four files.
+- The case form stores an optional ISO match date. The Edge Function selects the default IFAB edition by its effective date, uses season only as a provisional fallback, and flags competition-specific adoption as unverified. For the 2 March–30 June 2024 transition window it also links IFAB Circular 28 without assuming that a competition adopted the changes early.
 - The queue is durable, but a single job that consistently exceeds the Edge Function runtime cap will be retried and then marked failed. It must not be described as unlimited processing.
 - Gemini API free quotas are subject to model availability, rate limits and current Google terms. No paid fallback or automatic billing is configured.
 - Do not upload confidential match footage unless the data owner accepts Google's applicable API data-use terms.
