@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: nova-ref-android-production
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   android-production:
@@ -347,6 +347,7 @@ jobs:
           (cd dist && sha256sum NOVA-REF-2.0.1-release.apk NOVA-REF-2.0.1-production.aab > SHA256SUMS.txt)
           ls -lh dist/
           echo "verified=true" >> "$GITHUB_OUTPUT"
+
       - name: Retrieve previous signed release for upgrade test
         id: previous_release
         continue-on-error: true
@@ -374,6 +375,7 @@ jobs:
       # Keep emulator validation non-blocking for artifact publication; hosted emulator boot can be flaky.
       - name: Test in-place update on Android emulator (no uninstall)
         id: upgrade_test
+        timeout-minutes: 8
         if: ${{ steps.previous_release.outcome == 'success' }}
         continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
@@ -383,7 +385,7 @@ jobs:
           arch: x86_64
           profile: pixel_2
           cores: 2
-          emulator-boot-timeout: 900
+          emulator-boot-timeout: 360
           disable-linux-hw-accel: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
           script: |
