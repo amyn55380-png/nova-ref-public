@@ -1,2 +1,2 @@
 [functions.analyze-case]
-verify_jwt = true # Require a valid Supabase JWT at the gateway; the function also verifies the owning user and consent.
+verify_jwt = false # The function validates user JWTs itself and authenticates cron workers with a private Vault token.
