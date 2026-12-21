@@ -22,6 +22,8 @@ jobs:
         run: npx expo install --check
       - name: Run Expo Doctor
         run: npx expo-doctor
+      - name: Verify evidence and citation guardrails
+        run: npm run verify:analysis-flow
       - name: TypeScript check
         run: npm run typecheck
 
