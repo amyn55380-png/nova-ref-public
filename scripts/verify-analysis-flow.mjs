@@ -25,8 +25,13 @@ assert.ok(analysis.includes('verifiedPassages.get(citation.passage_id)'),
   'Model-generated citation IDs must be checked against the exact verified passage snapshot.');
 assert.ok(analysis.includes('result.confidence="low"') && analysis.includes('result.citations=[]'),
   'No-source legal analysis must be downgraded and have no verified citations.');
+assert.ok(analysis.includes('official_reference_links=officialReferenceLinks'),
+  'Date-matched IFAB edition links must be exposed separately from licensed passage citations.');
+assert.ok(analysis.includes('if (result.confidence === "high") result.confidence = "medium"'),
+  'AI-only confidence must be capped until qualified human review.');
 
-assert.ok(report.includes('Evidence Timeline') && report.includes('Legal References') && report.includes('Evidence Index'),
+
+assert.ok(report.includes('Evidence Timeline') && report.includes('Legal References') && report.includes('Evidence Index') && report.includes('official_reference_links'),
   'PDF report must retain evidence timeline, legal references and evidence index.');
 assert.ok(detail.includes('evidence_integrity') && detail.includes('missing_evidence'),
   'Case detail must expose evidence integrity and missing-evidence limitations.');
