@@ -1,0 +1,34 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+
+const intake = fs.readFileSync('app/(tabs)/case.tsx', 'utf8');
+const analysis = fs.readFileSync('supabase/functions/analyze-case/index.ts', 'utf8');
+const report = fs.readFileSync('app/(tabs)/report.tsx', 'utf8');
+const detail = fs.readFileSync('app/case/[id].tsx', 'utf8');
+
+const caseInsert = intake.indexOf(".from('referee_cases').insert");
+const evidenceUpload = intake.indexOf(".storage.from('case-evidence').upload");
+const analysisInvoke = intake.indexOf("functions.invoke('analyze-case'");
+assert.ok(caseInsert >= 0 && evidenceUpload > caseInsert && analysisInvoke > evidenceUpload,
+  'A case and its evidence must be persisted before the analysis provider is invoked.');
+assert.equal((intake.match(/probe_only/g) ?? []).length, 0,
+  'The mobile intake flow must not run a Gemini probe that can discard the case before persistence.');
+assert.ok(intake.includes("if(consentToAI&&!uploadProblems.length)"),
+  'External AI processing must remain gated by explicit consent and complete evidence upload.');
+
+assert.ok(analysis.includes('auth.getUser()'), 'The function must authenticate the user JWT.');
+assert.ok(analysis.includes('consent_to_google_gemini !== true'), 'The function must require explicit provider consent.');
+assert.ok(analysis.includes('official_sources.is_active'), 'Only active source records may be considered.');
+assert.ok(analysis.includes('content_rights_status') && analysis.includes('ingestion_status === "ready"'),
+  'Unlicensed or non-ready legal sources must be excluded.');
+assert.ok(analysis.includes('verifiedPassages.get(citation.passage_id)'),
+  'Model-generated citation IDs must be checked against the exact verified passage snapshot.');
+assert.ok(analysis.includes('result.confidence="low"') && analysis.includes('result.citations=[]'),
+  'No-source legal analysis must be downgraded and have no verified citations.');
+
+assert.ok(report.includes('Evidence Timeline') && report.includes('Legal References') && report.includes('Evidence Index'),
+  'PDF report must retain evidence timeline, legal references and evidence index.');
+assert.ok(detail.includes('evidence_integrity') && detail.includes('missing_evidence'),
+  'Case detail must expose evidence integrity and missing-evidence limitations.');
+
+console.log('NOVA REF analysis-flow guardrails: PASS');
