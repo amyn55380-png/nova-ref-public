@@ -256,6 +256,27 @@ Deno.serve(async (req: Request) => {
           legal_text_reproduced:false
         }));
       }
+      // IFAB Circular 28 permits some competitions to implement the 2024/25
+      // changes before 1 July 2024. Link the circular for that transition window,
+      // but never assume the competition actually adopted the changes.
+      if (matchDate >= "2024-03-02" && matchDate < "2024-07-01") {
+        const {data:circular,error:circularError} = await admin.from("official_sources")
+          .select("slug,publisher,title,canonical_url,edition,content_rights_status,ingestion_status")
+          .eq("slug","ifab-circular-28-2024-en").maybeSingle();
+        if (circularError) throw new Error("Could not load IFAB Circular 28 adoption notice.");
+        if (circular) officialReferenceLinks.push({
+          slug:circular.slug,
+          publisher:circular.publisher,
+          title:circular.title,
+          canonical_url:circular.canonical_url,
+          edition:circular.edition,
+          rights_status:circular.content_rights_status,
+          ingestion_status:circular.ingestion_status,
+          reference_type:"competition_adoption_notice",
+          selection_basis:"competition_specific_implementation_must_be_verified",
+          legal_text_reproduced:false
+        });
+      }
       const evidenceParts: Record<string,unknown>[] = [];
       const evidenceDetails: Record<string,unknown>[] = [];
       let downloadedBytes = 0;
