@@ -8,7 +8,7 @@ const MAX_FILE_BYTES=50*1024*1024;
 const allowedMime=['video/mp4','video/quicktime','image/jpeg','image/png','image/webp'];
 function guessMime(name:string){const ext=name.toLowerCase().split('.').pop();return ext==='mp4'?'video/mp4':ext==='mov'?'video/quicktime':ext==='jpg'||ext==='jpeg'?'image/jpeg':ext==='png'?'image/png':ext==='webp'?'image/webp':''}
 export default function NewCaseScreen(){
- const [title,setTitle]=useState(''),[season,setSeason]=useState('2026/27'),[incidentType,setIncidentType]=useState('other'),[competition,setCompetition]=useState(''),[minute,setMinute]=useState(''),[context,setContext]=useState(''),[description,setDescription]=useState('');
+ const [title,setTitle]=useState(''),[season,setSeason]=useState('2026/27'),[matchDate,setMatchDate]=useState(''),[incidentType,setIncidentType]=useState('other'),[competition,setCompetition]=useState(''),[minute,setMinute]=useState(''),[context,setContext]=useState(''),[description,setDescription]=useState('');
  const [assets,setAssets]=useState<ImagePicker.ImagePickerAsset[]>([]),[busy,setBusy]=useState(false),[analysis,setAnalysis]=useState<Analysis|null>(null),[evidenceNotice,setEvidenceNotice]=useState(''),[consentToAI,setConsentToAI]=useState(false);
  const field=(label:string,value:string,set:(v:string)=>void,multiline=false,keyboardType:'default'|'numeric'='default')=><View style={{gap:7}}><Text style={{color:'#DCE6F4',fontWeight:'700'}}>{label}</Text><TextInput value={value} onChangeText={set} keyboardType={keyboardType} multiline={multiline} textAlignVertical={multiline?'top':'center'} placeholderTextColor="#71819A" style={{backgroundColor:'#111B2B',borderColor:'#293A52',borderWidth:1,borderRadius:12,color:'white',padding:13,minHeight:multiline?125:48}}/></View>;
  const chooseEvidence=async()=>{const permission=await ImagePicker.requestMediaLibraryPermissionsAsync();if(!permission.granted){Alert.alert('إذن مطلوب','اسمح بالوصول إلى الصور والفيديوهات التي تختارها لإرفاق أدلة الحالة.');return;}const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images','videos'],allowsMultipleSelection:true,selectionLimit:4,quality:0.8});if(!result.canceled)setAssets(result.assets)};
@@ -16,7 +16,7 @@ export default function NewCaseScreen(){
   if(!supabase)return Alert.alert('الإعداد غير مكتمل','Configure Supabase first.');
   if(!title.trim()||description.trim().length<30||!season.trim())return Alert.alert('بيانات ناقصة','أدخل عنوان الحالة والموسم ووصفاً لا يقل عن 30 حرفاً.');
   const validIncidentTypes=['penalty','handball','offside','red_card','foul','goal_review','var','misconduct','other'];if(!validIncidentTypes.includes(incidentType))return Alert.alert('نوع الواقعة غير صحيح','اختر نوعاً من الأنواع المتاحة.');
-  if(minute&&(!Number.isInteger(Number(minute))||Number(minute)<0||Number(minute)>150))return Alert.alert('الدقيقة غير صحيحة','أدخل دقيقة من 0 إلى 150.');
+  if(minute&&(!Number.isInteger(Number(minute))||Number(minute)<0||Number(minute)>150))return Alert.alert('الدقيقة غير صحيحة','أدخل دقيقة من 0 إلى 150.');if(matchDate){const d=new Date(matchDate+'T00:00:00Z');if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(matchDate)||Number.isNaN(d.getTime())||d.toISOString().slice(0,10)!==matchDate)return Alert.alert('تاريخ المباراة غير صحيح','أدخل التاريخ بصيغة YYYY-MM-DD مثل 2024-03-08.');}
   const selectedTotalBytes=assets.reduce((sum,asset)=>sum+(asset.fileSize??0),0);if(selectedTotalBytes>MAX_FILE_BYTES)return Alert.alert('حجم الأدلة كبير','الحد الإجمالي للملفات المرسلة للتحليل هو 50 ميجابايت.');
   setBusy(true);setAnalysis(null);setEvidenceNotice('');
   try{
@@ -25,7 +25,7 @@ export default function NewCaseScreen(){
    // before the case and its evidence were saved, which made the user's real upload disappear.
    // Persist the case and selected evidence first; the actual analysis request will report
    // provider errors against a durable case that can be retried from its detail screen.
-   const {data:caseRow,error:caseError}=await supabase.from('referee_cases').insert({title:title.trim(),season:season.trim(),incident_type:incidentType,competition:competition.trim()||null,minute:minute?Number(minute):null,match_context:context.trim()||null,incident_description:description.trim(),user_id:auth.user.id,created_by:auth.user.id,ai_processing_consent_at:consentToAI?new Date().toISOString():null,ai_processing_consent_version:consentToAI?"nova-ref-google-gemini-evidence-v3":null}).select('id').single();
+   const {data:caseRow,error:caseError}=await supabase.from('referee_cases').insert({title:title.trim(),season:season.trim(),incident_type:incidentType,competition:competition.trim()||null,minute:minute?Number(minute):null,match_date:matchDate||null,match_context:context.trim()||null,incident_description:description.trim(),user_id:auth.user.id,created_by:auth.user.id,ai_processing_consent_at:consentToAI?new Date().toISOString():null,ai_processing_consent_version:consentToAI?"nova-ref-google-gemini-evidence-v3":null}).select('id').single();
    if(caseError)throw caseError;
    const uploadProblems:string[]=[];let uploaded=0,totalUploadedBytes=0;
    for(const asset of assets){
@@ -78,7 +78,7 @@ export default function NewCaseScreen(){
     else if(uploaded)setEvidenceNotice('تم حفظ '+uploaded+' مرفقاً، لكن الخادم لم يؤكد تحليل أي ملف.');
     else setEvidenceNotice('لم يتم إرفاق ملفات. التحليل يعتمد على وصف الواقعة النصي فقط.');
     if(invokeError)Alert.alert('تم حفظ الحالة','تعذر تشغيل التحليل حالياً: '+invokeError.message);
-    setTitle('');setCompetition('');setMinute('');setContext('');setDescription('');setAssets([]);
+    setTitle('');setCompetition('');setMatchDate('');setMinute('');setContext('');setDescription('');setAssets([]);
   }catch(e){Alert.alert('تعذر حفظ الحالة',e instanceof Error?e.message:'Unknown error')}
   finally{setBusy(false)}
  };
@@ -108,6 +108,7 @@ export default function NewCaseScreen(){
    <Text style={{color:'#8796AD',fontSize:11}}>اختر نوعًا واحدًا من القائمة؛ لا تكتب القيمة يدويًا. / Select one option; manual entry is disabled.</Text>
   </View>
   {field('المسابقة / Competition',competition,setCompetition)}
+  {field('تاريخ المباراة / Match date (YYYY-MM-DD) — اختياري، لكنه ضروري لاختيار نسخة IFAB بدقة',matchDate,setMatchDate)}
   {field('الدقيقة / Match minute',minute,setMinute,false,'numeric')}
   {field('سياق المباراة / Match context',context,setContext,true)}
   {field('وصف الواقعة / Incident description',description,setDescription,true)}
