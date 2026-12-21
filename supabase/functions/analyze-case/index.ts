@@ -122,6 +122,18 @@ Deno.serve(async (req: Request) => {
         throw new Error("The case does not have the required current external-AI processing consent.");
       }
       caseRow = ownedCase;
+      const {data:existingRun,error:existingRunError} = await admin.from("analysis_runs")
+        .select("status").eq("id",runId).eq("case_id",caseId).eq("user_id",userId).maybeSingle();
+      if (existingRunError) throw new Error("Could not verify the queued analysis run state.");
+      if (!existingRun || existingRun.status === "failed") {
+        await admin.rpc("archive_nova_ref_analysis_job",{p_msg_id:workerMessageId});
+        return respond({ok:true,processed:0,run_id:runId,skipped:"run_missing_or_failed"},200);
+      }
+      if (existingRun.status === "succeeded") {
+        const {error:alreadyDoneAckError} = await admin.rpc("complete_nova_ref_analysis_job",{p_msg_id:workerMessageId});
+        if (alreadyDoneAckError) throw new Error("Could not acknowledge an already completed analysis job.");
+        return respond({ok:true,processed:0,run_id:runId,skipped:"already_succeeded"},200);
+      }
       const {error:runStartError} = await admin.from("analysis_runs").update({
         status:"processing",started_at:new Date().toISOString(),updated_at:new Date().toISOString()
       }).eq("id",runId).eq("case_id",caseId).eq("user_id",userId).in("status",["queued","processing"]);
@@ -171,6 +183,11 @@ Deno.serve(async (req: Request) => {
         .eq("case_id",caseId).eq("user_id",userId).eq("status","processing")
         .lt("started_at",staleBefore);
       if (staleRunError) return respond({error:"Could not recover a stale analysis run safely."},500);
+      const {error:staleQueuedError} = await admin.from("analysis_runs")
+        .update({status:"failed",error_code:"stale_queued_run_recovered",finished_at:consentAt,updated_at:consentAt})
+        .eq("case_id",caseId).eq("user_id",userId).eq("status","queued")
+        .lt("created_at",staleBefore);
+      if (staleQueuedError) return respond({error:"Could not recover a stale queued analysis run safely."},500);
       const {data:run,error:runError} = await admin.from("analysis_runs")
         .insert({case_id:caseId,user_id:userId,status:"queued",model,prompt_version:"nova-ref-evidence-fusion-v6"})
         .select("id").single();
