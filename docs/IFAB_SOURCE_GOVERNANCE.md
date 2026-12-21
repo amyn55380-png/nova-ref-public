@@ -26,7 +26,7 @@ Therefore NOVA REF must:
 ## Match-date edition selection
 
 - Determine the match date first.
-- Select the default IFAB edition by the match date and stated effective date, but verify any competition-specific early adoption or delayed implementation before calling the edition definitive. IFAB Circular 28 (2024) expressly allowed competitions that began before 1 July 2024 to implement the 2024/25 changes earlier or delay them until no later than the next competition start.
+- Select the default IFAB edition by the match date and stated effective date, but verify any competition-specific early adoption or delayed implementation before calling the edition definitive. IFAB Circular 28 (2024), issued on 21 March 2024, expressly allowed competitions that began before 1 July 2024 to implement the 2024/25 changes earlier or delay them until no later than the next competition start.
 - Do not silently substitute the latest edition for an older match.
 - For the 8 March 2024 Al Ahly v Zamalek Egypt Cup final, use the 2023/24 edition, not 2026/27. Treat 2023/24 as the date-based default and mark competition-specific early adoption as unverified unless an official Egypt Cup/FAF competition source confirms it.
 - Preserve the edition and the reason for selecting it in the report's source snapshot.
