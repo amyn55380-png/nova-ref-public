@@ -40,6 +40,9 @@ assert.ok(intake.includes('match_date:matchDate||null') && analysis.includes('ca
   'The actual match date must be persisted and used to select the historical IFAB edition.');
 assert.ok(analysis.includes('source_edition_selection_basis=editionSelectionBasis'),
   'Reports must disclose whether the IFAB edition was selected by exact match date or provisional season fallback.');
+assert.ok(analysis.includes('ifab-circular-28-2024-en') && analysis.includes('competition_specific_implementation_must_be_verified'),
+  'Pre-July 2024 cases must surface IFAB Circular 28 without assuming early competition adoption.');
+
 
 assert.ok(analysis.includes('if (result.confidence === "high") result.confidence = "medium"'),
   'AI-only confidence must be capped until qualified human review.');
