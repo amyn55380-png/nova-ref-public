@@ -13,8 +13,10 @@ assert.ok(caseInsert >= 0 && evidenceUpload > caseInsert && analysisInvoke > evi
   'A case and its evidence must be persisted before the analysis provider is invoked.');
 assert.equal((intake.match(/probe_only/g) ?? []).length, 0,
   'The mobile intake flow must not run a Gemini probe that can discard the case before persistence.');
-assert.ok(intake.includes("if(consentToAI&&!uploadProblems.length)"),
-  'External AI processing must remain gated by explicit consent and complete evidence upload.');
+assert.ok(intake.includes("if(consentToAI&&assets.length>0&&!uploadProblems.length)"),
+  'External AI processing must require explicit consent, at least one selected evidence file, and successful evidence uploads.');
+assert.ok(intake.includes("else if(!assets.length)setEvidenceNotice("),
+  'A case without media must be saved without queueing an AI job that the backend cannot process.');
 
 assert.ok(analysis.includes('auth.getUser()'), 'The function must authenticate the user JWT.');
 assert.ok(analysis.includes('verify_nova_ref_analysis_worker_token') && analysis.includes('claim_nova_ref_analysis_job'),
