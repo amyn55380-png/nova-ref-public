@@ -445,6 +445,14 @@ Deno.serve(async (req: Request) => {
       // Expose media processing status from files actually sent to the model.
       const processedVideos = evidenceDetails.filter((item:any)=>String(item.mime_type).startsWith("video/"));
       result.video_analysis_status = processedVideos.length ? "video_processed" : "no_video";
+      result.video_sampling_fps = processedVideos.length ? 2.0 : null;
+      result.video_timestamp_precision = processedVideos.length ? "sampled_estimated" : "not_applicable";
+      result.video_sampling_note_ar = processedVideos.length
+        ? "معدل أخذ العينات المهيأ في طلب التحليل هو 2 إطار/ثانية. هذه مراجعة عينات وليست مراجعة إطارًا بإطار؛ قد تفوت التلامسات السريعة واللحظات العابرة، ولا تصلح وحدها لإثبات توقيت لحظة لعب الكرة أو خطأ تحكيمي دقيق."
+        : "لا يوجد فيديو ضمن الأدلة التي أُرسلت للتحليل.";
+      result.video_sampling_note_en = processedVideos.length
+        ? "The configured video sampling rate is 2 frames per second. This is sampled review, not frame-by-frame analysis; brief contacts and transient events may be missed, so it cannot independently establish the exact ball-played moment or a precise refereeing infringement."
+        : "No video was included in the evidence submitted for analysis.";
       result.video_filenames = processedVideos.map((item:any)=>item.file_name);
       result.image_analysis_status = evidenceDetails.some((item:any)=>String(item.mime_type).startsWith("image/")) ? "images_processed" : "no_images";
       result.image_filenames = evidenceDetails.filter((item:any)=>String(item.mime_type).startsWith("image/")).map((item:any)=>item.file_name);
