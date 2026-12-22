@@ -76,6 +76,23 @@ assert.ok(report.includes('Evidence Timeline') && report.includes('Legal Referen
 assert.ok(detail.includes('evidence_integrity') && detail.includes('missing_evidence'),
   'Case detail must expose evidence integrity and missing-evidence limitations.');
 
+
+const legalGuide = fs.readFileSync('docs/NOVA_REF_ARABIC_REFEREEING_GUIDE_2026_27.md', 'utf8');
+assert.ok(legalGuide.includes('ليست مخالفة لمجرد وقوف اللاعب في موقف تسلل') &&
+  legalGuide.includes('لا يُعاقب اللاعب لمجرد الاستلام المباشر'),
+  'Arabic Law 11 guide must separate offside position from active involvement and direct-restart exceptions.');
+assert.ok(legalGuide.includes('إهمال (Careless)') && legalGuide.includes('تهور (Reckless)') &&
+  legalGuide.includes('قوة مفرطة (Excessive force)'),
+  'Arabic Law 12 guide must distinguish the three disciplinary levels.');
+assert.ok(legalGuide.includes('clear and obvious error') && legalGuide.includes('ليست قرار VAR'),
+  'VAR guidance must preserve the clear-and-obvious-error threshold and disclaim official VAR status.');
+assert.ok(legalGuide.includes('ليست ترجمة رسمية') && legalGuide.includes('written permission') &&
+  legalGuide.includes('not endorsed or certified'),
+  'Arabic legal guide must disclose its independent status and prohibit unlicensed reproduction.');
+assert.ok(legalGuide.includes('1 July 2026') && legalGuide.includes('DOGSO') &&
+  legalGuide.includes('deliberate_play_assessment'),
+  'Arabic guide must identify the 2026/27 effective date and core legal-analysis guardrails.');
+
 console.log('NOVA REF analysis-flow guardrails: PASS');
 
 const supabaseClient = fs.readFileSync('src/lib/supabase.ts', 'utf8');
