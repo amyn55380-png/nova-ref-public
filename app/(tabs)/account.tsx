@@ -75,6 +75,19 @@ export default function AccountScreen(){
   else Alert.alert('تحقق من بريدك','Check your email to confirm your account.');
  };
 
+ const resendConfirmation=async()=>{
+  if(!supabase)return Alert.alert('الإعداد غير مكتمل','Supabase is not configured.');
+  const target=formEmail.trim();
+  if(!target||!target.includes('@'))return Alert.alert('البريد الإلكتروني مطلوب','اكتبي البريد المستخدم عند إنشاء الحساب أولاً. / Enter the email used for signup.');
+  setBusy(true);
+  const {error}=await supabase.auth.resend({type:'signup',email:target});
+  setBusy(false);
+  if(error){
+   const rateLimited=error.message.toLowerCase().includes('after')||error.message.toLowerCase().includes('rate limit');
+   Alert.alert('تعذر إعادة الإرسال',rateLimited?'تم طلب رسالة مؤخرًا. انتظري دقيقة تقريبًا قبل المحاولة مرة أخرى. / A confirmation email was requested recently. Wait about a minute before retrying.':error.message);
+  }else Alert.alert('تم طلب رسالة التأكيد','تحققي من Inbox وSpam/Junk. افتحي أحدث رسالة من Supabase واضغطي رابط التأكيد مرة واحدة. / Check Inbox and Spam/Junk, then open the newest Supabase confirmation email.');
+ };
+
  const signOut=async()=>{
   const {error}=await supabase?.auth.signOut()??{};
   if(error)Alert.alert('Error',error.message);
@@ -98,6 +111,7 @@ export default function AccountScreen(){
    <TextInput value={password} onChangeText={setPassword} secureTextEntry placeholder="Password (8+ characters)" placeholderTextColor="#71819A" style={input}/>
    <TouchableOpacity disabled={busy} onPress={()=>auth('in')} style={{backgroundColor:'#70D6C5',padding:15,borderRadius:12,alignItems:'center'}}>{busy?<ActivityIndicator/>:<Text style={{color:'#08111D',fontWeight:'900'}}>تسجيل الدخول / Sign in</Text>}</TouchableOpacity>
    <TouchableOpacity disabled={busy} onPress={()=>auth('up')} style={{backgroundColor:'#26364C',padding:15,borderRadius:12,alignItems:'center'}}><Text style={{color:'white',fontWeight:'800'}}>إنشاء حساب / Create account</Text></TouchableOpacity>
+   <TouchableOpacity disabled={busy} onPress={resendConfirmation} style={{borderColor:'#70D6C5',borderWidth:1,padding:14,borderRadius:12,alignItems:'center'}}>{busy?<ActivityIndicator/>:<Text style={{color:'#70D6C5',fontWeight:'800'}}>إعادة إرسال رسالة التأكيد / Resend confirmation email</Text>}</TouchableOpacity>
   </>}
   <Text style={{color:'#71819A',lineHeight:22}}>Gemini API use is restricted to adults and professional/business purposes under Google's Additional Terms. Free-tier submissions may be used to improve Google products and may be reviewed by humans. / استخدام Gemini API مقصور على البالغين ولأغراض مهنية أو تجارية وفق شروط Google. قد تستخدم Google مدخلات الخطة المجانية لتحسين منتجاتها وقد يراجعها أشخاص.</Text>
   <Text style={{color:'#71819A',lineHeight:22}}>Supabase Auth. Configure email confirmation and redirect URLs before launch.</Text>
