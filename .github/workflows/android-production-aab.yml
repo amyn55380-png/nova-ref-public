@@ -3,7 +3,7 @@ name: NOVA REF Android Production AAB
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, nova-ref-v3-redesign]
 
 permissions:
   contents: write
@@ -89,10 +89,13 @@ jobs:
           const versionCode = Math.max(2, runNumber + 1);
           if (versionCode > 2100000000) throw new Error('Android versionCode exceeds the supported maximum.');
           config.expo.android.versionCode = versionCode;
+          const versionName = String(config.expo.version ?? '').trim();
+          if (!/^[0-9]+[.][0-9]+[.][0-9]+$/.test(versionName)) throw new Error('Invalid Expo versionName: ' + versionName);
+          fs.appendFileSync(process.env.GITHUB_ENV, 'NOVA_REF_VERSION_NAME=' + versionName + '\n');
+          fs.appendFileSync(process.env.GITHUB_ENV, 'NOVA_REF_VERSION_CODE=' + versionCode + '\n');
           fs.writeFileSync('app.json', JSON.stringify(config, null, 2) + '\n');
           console.log('Allocated monotonic Android versionCode: ' + versionCode);
           NODE
-          echo "NOVA_REF_VERSION_CODE=$((GITHUB_RUN_NUMBER + 1))" >> "$GITHUB_ENV"
 
       - name: Diagnose Expo Android autolinking JSON output
         shell: bash
@@ -329,7 +332,7 @@ jobs:
           BADGING="$("$AAPT" dump badging "$APK")"
           grep -q "package: name='com.novaref.app'" <<<"$BADGING"
           grep -q "versionCode='$NOVA_REF_VERSION_CODE'" <<<"$BADGING"
-          grep -q "versionName='2.0.2'" <<<"$BADGING"
+          grep -q "versionName='$NOVA_REF_VERSION_NAME'" <<<"$BADGING"
           APK_CERT_SHA256="$(awk -F': ' '/certificate SHA-256 digest:/ {print $NF; exit}' apk-signature-verification.txt | tr -d ':' | tr '[:lower:]' '[:upper:]')"
           AAB_CERT_SHA256="$(keytool -printcert -jarfile "$AAB" | awk '/SHA256:/ {print $2; exit}' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
           if [[ -z "$APK_CERT_SHA256" || -z "$AAB_CERT_SHA256" ]]; then
@@ -342,9 +345,9 @@ jobs:
           fi
           echo "APK and AAB signatures verified against the original NOVA REF upload certificate."
           mkdir -p dist
-          cp "$APK" dist/NOVA-REF-2.0.2-release.apk
-          cp "$AAB" dist/NOVA-REF-2.0.2-production.aab
-          (cd dist && sha256sum NOVA-REF-2.0.2-release.apk NOVA-REF-2.0.2-production.aab > SHA256SUMS.txt)
+          cp "$APK" "dist/NOVA-REF-$NOVA_REF_VERSION_NAME-release.apk"
+          cp "$AAB" "dist/NOVA-REF-$NOVA_REF_VERSION_NAME-production.aab"
+          (cd dist && sha256sum "NOVA-REF-$NOVA_REF_VERSION_NAME-release.apk" "NOVA-REF-$NOVA_REF_VERSION_NAME-production.aab" > SHA256SUMS.txt)
           ls -lh dist/
           echo "verified=true" >> "$GITHUB_OUTPUT"
 
@@ -354,9 +357,7 @@ jobs:
         with:
           name: nova-ref-android-production-aab
           path: |
-            dist/NOVA-REF-2.0.2-release.apk
-            dist/NOVA-REF-2.0.2-production.aab
-            dist/SHA256SUMS.txt
+            dist/
             apk-signature-verification.txt
             aab-signature-verification.txt
           if-no-files-found: error
@@ -403,7 +404,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
           script: |
             set -euo pipefail
-            NEW_APK="$GITHUB_WORKSPACE/dist/NOVA-REF-2.0.2-release.apk"
+            NEW_APK="$GITHUB_WORKSPACE/dist/NOVA-REF-$NOVA_REF_VERSION_NAME-release.apk"
             adb wait-for-device
             echo "Installing previous signed NOVA REF release."
             adb install "$PREVIOUS_APK"

@@ -212,13 +212,9 @@ Deno.serve(async (req: Request) => {
           ["licensed","public_domain","authorized_api"].includes(String(source.content_rights_status ?? "")) &&
           source.ingestion_status === "ready";
       });
-      const sourceSnapshot = passages.map((p:any)=>{
-        const source = Array.isArray(p.official_sources) ? p.official_sources[0] : p.official_sources;
-        return {
-          passage_id:p.id,source_id:p.source_id,law_number:p.law_number,section_ref:p.section_ref,
-          page_number:p.page_number,language:p.language,passage_text:p.passage_text,source
-        };
-      });
+      // Do not construct a legal snapshot until the exact match-date edition is resolved.
+      // Season labels alone are insufficient: competitions may adopt changes early or late.
+      let sourceSnapshot: Record<string,unknown>[] = [];
       // Expose official edition metadata as outbound references only. These records are
       // intentionally not treated as licensed passage text and cannot ground legal conclusions.
       const seasonText = String(caseRow.season ?? "");
@@ -235,8 +231,27 @@ Deno.serve(async (req: Request) => {
       const dateEdition = Number.isFinite(matchDateMs)
         ? effectiveEditions.find(item=>matchDateMs>=Date.parse(item.effective+"T00:00:00Z"))?.edition ?? null
         : null;
-      const requestedEdition = dateEdition ?? seasonEdition;
-      const editionSelectionBasis = dateEdition ? "match_date_default_competition_adoption_unverified" : seasonEdition ? "season_fallback_provisional" : "unresolved";
+      // Strict legal grounding requires an actual match date. Never fall back to a season
+      // label for legal passages, because season boundaries and competition adoption differ.
+      const requestedEdition = dateEdition;
+      const circular28AdoptionAmbiguous = matchDate >= "2024-03-21" && matchDate < "2024-07-01";
+      const editionSelectionBasis = dateEdition
+        ? (circular28AdoptionAmbiguous ? "competition_adoption_unverified_no_legal_grounding" : "match_date_default_competition_adoption_unverified")
+        : "unresolved_match_date_required";
+      const editionMatchedPassages = requestedEdition && !circular28AdoptionAmbiguous
+        ? passages.filter((p:any)=>{
+            const source = Array.isArray(p.official_sources) ? p.official_sources[0] : p.official_sources;
+            return source?.edition === requestedEdition &&
+              source?.publisher === "The International Football Association Board (IFAB)";
+          })
+        : [];
+      sourceSnapshot = editionMatchedPassages.map((p:any)=>{
+        const source = Array.isArray(p.official_sources) ? p.official_sources[0] : p.official_sources;
+        return {
+          passage_id:p.id,source_id:p.source_id,law_number:p.law_number,section_ref:p.section_ref,
+          page_number:p.page_number,language:p.language,passage_text:p.passage_text,source
+        };
+      });
       let officialReferenceLinks: Record<string,unknown>[] = [];
       if (requestedEdition) {
         const {data:sourceRows,error:sourceRowsError} = await admin.from("official_sources")
@@ -260,7 +275,7 @@ Deno.serve(async (req: Request) => {
       // IFAB Circular 28 permits some competitions to implement the 2024/25
       // changes before 1 July 2024. Link the circular for that transition window,
       // but never assume the competition actually adopted the changes.
-      if (matchDate >= "2024-03-21" && matchDate < "2024-07-01") {
+      if (circular28AdoptionAmbiguous) {
         const {data:circular,error:circularError} = await admin.from("official_sources")
           .select("slug,publisher,title,canonical_url,edition,content_rights_status,ingestion_status")
           .eq("slug","ifab-circular-28-2024-en").maybeSingle();
@@ -340,7 +355,7 @@ Deno.serve(async (req: Request) => {
       }
       if (!evidenceParts.length) throw new Error("No supported evidence files were available for analysis.");
   
-      const analysisMode = sourceSnapshot.length ? "official_grounded" : "editorial_preliminary";
+      let analysisMode = sourceSnapshot.length ? "official_grounded" : "editorial_preliminary";
       const prompt = [
         "You are NOVA REF, an evidence-led football refereeing video analysis assistant.",
         "Analyze the attached match video(s) and/or images. Treat different videos as separate camera views unless synchronization is clearly proven. Never invent timestamps, player identity, ball contact, offside lines, laws, sources, or referee communications.",
@@ -448,6 +463,20 @@ Deno.serve(async (req: Request) => {
           pinpoint: [passage.law_number ? "Law "+passage.law_number : "", passage.section_ref ?? "", passage.page_number ? "p. "+passage.page_number : ""].filter(Boolean).join(" · ")
         }];
       });
+      // A supplied passage is not a citation. If the model fails to cite an exact
+      // passage ID from this run's snapshot, suppress its free-form legal claims.
+      if (sourceSnapshot.length && result.citations.length === 0) {
+        // A source snapshot alone does not make an uncited result legally grounded.
+        // Keep the API response, persisted result, and audit event in the same mode.
+        analysisMode = "editorial_preliminary";
+        result.analysis_mode = analysisMode;
+        result.official_law_status = "no_valid_passage_citations";
+        result.confidence = "low";
+        result.legal_analysis_ar = "لم ينتج التحليل إحالة صالحة إلى مقطع قانوني موثّق من النسخة المطابقة؛ لذلك لا نعتمد أي استنتاج قانوني.";
+        result.legal_analysis_en = "The analysis did not produce a valid citation to a verified passage from the matching edition; no legal conclusion is accepted.";
+        result.legal_analysis = result.legal_analysis_ar;
+        result.applicable_law = result.legal_analysis_ar;
+      }
       if (!sourceSnapshot.length) {
         result.legal_analysis_ar = "لا يتوفر نص قانون رسمي موثّق ومسموح باستخدامه لهذه الواقعة.";
         result.legal_analysis_en = "No verified and permitted official law text is available for this incident.";

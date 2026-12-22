@@ -33,6 +33,8 @@ assert.ok(analysis.includes('consent_to_google_gemini !== true'), 'The function 
 assert.ok(analysis.includes('official_sources.is_active'), 'Only active source records may be considered.');
 assert.ok(analysis.includes('content_rights_status') && analysis.includes('ingestion_status === "ready"'),
   'Unlicensed or non-ready legal sources must be excluded.');
+assert.ok(analysis.includes('if (sourceSnapshot.length && result.citations.length === 0)') && analysis.includes('no_valid_passage_citations'),
+  'A model response without an exact accepted passage citation must not retain free-form legal conclusions.');
 assert.ok(analysis.includes('verifiedPassages.get(citation.passage_id)'),
   'Model-generated citation IDs must be checked against the exact verified passage snapshot.');
 assert.ok(analysis.includes('result.confidence="low"') && analysis.includes('result.citations=[]'),
@@ -45,6 +47,14 @@ assert.ok(analysis.includes('source_edition_selection_basis=editionSelectionBasi
   'Reports must disclose whether the IFAB edition was selected by exact match date or provisional season fallback.');
 assert.ok(analysis.includes('ifab-circular-28-2024-en') && analysis.includes('competition_specific_implementation_must_be_verified'),
   'Pre-July 2024 cases must surface IFAB Circular 28 without assuming early competition adoption.');
+assert.ok(analysis.includes('const requestedEdition = dateEdition;') && !analysis.includes('const requestedEdition = dateEdition ?? seasonEdition;'),
+  'Legal passages must require an exact match date; season-only fallback must never ground a legal conclusion.');
+assert.ok(analysis.includes('source?.edition === requestedEdition') && analysis.includes('source?.publisher === "The International Football Association Board (IFAB)"'),
+  'Only passages from the exact requested IFAB edition and publisher may enter the legal snapshot.');
+assert.ok(analysis.includes('circular28AdoptionAmbiguous') && analysis.includes('competition_adoption_unverified_no_legal_grounding'),
+  'Circular 28 transition-window cases must remain ungrounded until competition adoption is verified.');
+assert.ok(analysis.includes('let sourceSnapshot: Record<string,unknown>[] = [];'),
+  'No legal passage snapshot may exist before match-date edition resolution.');
 assert.ok(analysis.includes('matchDate >= "2024-03-21" && matchDate < "2024-07-01"'),
   'Circular 28 must not be shown for matches before its official issue date.');
 assert.ok(analysis.includes('prompt_version:"nova-ref-evidence-fusion-v6",analysis_mode:analysisMode'),
@@ -66,4 +76,25 @@ assert.ok(report.includes('Evidence Timeline') && report.includes('Legal Referen
 assert.ok(detail.includes('evidence_integrity') && detail.includes('missing_evidence'),
   'Case detail must expose evidence integrity and missing-evidence limitations.');
 
+
+const legalGuide = fs.readFileSync('docs/NOVA_REF_ARABIC_REFEREEING_GUIDE_2026_27.md', 'utf8');
+assert.ok(legalGuide.includes('ليست مخالفة لمجرد وقوف اللاعب في موقف تسلل') &&
+  legalGuide.includes('لا يُعاقب اللاعب لمجرد الاستلام المباشر'),
+  'Arabic Law 11 guide must separate offside position from active involvement and direct-restart exceptions.');
+assert.ok(legalGuide.includes('إهمال (Careless)') && legalGuide.includes('تهور (Reckless)') &&
+  legalGuide.includes('قوة مفرطة (Excessive force)'),
+  'Arabic Law 12 guide must distinguish the three disciplinary levels.');
+assert.ok(legalGuide.includes('clear and obvious error') && legalGuide.includes('ليست قرار VAR'),
+  'VAR guidance must preserve the clear-and-obvious-error threshold and disclaim official VAR status.');
+assert.ok(legalGuide.includes('ليست ترجمة رسمية') && legalGuide.includes('written permission') &&
+  legalGuide.includes('not endorsed or certified'),
+  'Arabic legal guide must disclose its independent status and prohibit unlicensed reproduction.');
+assert.ok(legalGuide.includes('1 July 2026') && legalGuide.includes('DOGSO') &&
+  legalGuide.includes('deliberate_play_assessment'),
+  'Arabic guide must identify the 2026/27 effective date and core legal-analysis guardrails.');
+
 console.log('NOVA REF analysis-flow guardrails: PASS');
+
+const supabaseClient = fs.readFileSync('src/lib/supabase.ts', 'utf8');
+assert.ok(supabaseClient.includes("AppState.addEventListener('change'") && supabaseClient.includes('startAutoRefresh()') && supabaseClient.includes('stopAutoRefresh()'),
+  'Native Supabase token refresh must follow foreground/background app lifecycle.');
