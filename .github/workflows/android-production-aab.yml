@@ -90,12 +90,12 @@ jobs:
           if (versionCode > 2100000000) throw new Error('Android versionCode exceeds the supported maximum.');
           config.expo.android.versionCode = versionCode;
           const versionName = String(config.expo.version ?? '').trim();
-          if (!/^\\d+\\.\\d+\\.\\d+$/.test(versionName)) throw new Error('Invalid Expo versionName: ' + versionName);
-          fs.appendFileSync(process.env.GITHUB_ENV, 'NOVA_REF_VERSION_NAME=' + versionName + '\\n');
+          if (!/^[0-9]+[.][0-9]+[.][0-9]+$/.test(versionName)) throw new Error('Invalid Expo versionName: ' + versionName);
+          fs.appendFileSync(process.env.GITHUB_ENV, 'NOVA_REF_VERSION_NAME=' + versionName + '\n');
+          fs.appendFileSync(process.env.GITHUB_ENV, 'NOVA_REF_VERSION_CODE=' + versionCode + '\n');
           fs.writeFileSync('app.json', JSON.stringify(config, null, 2) + '\n');
           console.log('Allocated monotonic Android versionCode: ' + versionCode);
           NODE
-          echo "NOVA_REF_VERSION_CODE=$((GITHUB_RUN_NUMBER + 1))" >> "$GITHUB_ENV"
 
       - name: Diagnose Expo Android autolinking JSON output
         shell: bash
