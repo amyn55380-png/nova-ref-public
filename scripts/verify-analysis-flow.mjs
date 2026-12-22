@@ -45,6 +45,14 @@ assert.ok(analysis.includes('source_edition_selection_basis=editionSelectionBasi
   'Reports must disclose whether the IFAB edition was selected by exact match date or provisional season fallback.');
 assert.ok(analysis.includes('ifab-circular-28-2024-en') && analysis.includes('competition_specific_implementation_must_be_verified'),
   'Pre-July 2024 cases must surface IFAB Circular 28 without assuming early competition adoption.');
+assert.ok(analysis.includes('const requestedEdition = dateEdition;') && !analysis.includes('const requestedEdition = dateEdition ?? seasonEdition;'),
+  'Legal passages must require an exact match date; season-only fallback must never ground a legal conclusion.');
+assert.ok(analysis.includes('source?.edition === requestedEdition') && analysis.includes('source?.publisher === "The International Football Association Board (IFAB)"'),
+  'Only passages from the exact requested IFAB edition and publisher may enter the legal snapshot.');
+assert.ok(analysis.includes('circular28AdoptionAmbiguous') && analysis.includes('competition_adoption_unverified_no_legal_grounding'),
+  'Circular 28 transition-window cases must remain ungrounded until competition adoption is verified.');
+assert.ok(analysis.includes('let sourceSnapshot: Record<string,unknown>[] = [];'),
+  'No legal passage snapshot may exist before match-date edition resolution.');
 assert.ok(analysis.includes('matchDate >= "2024-03-21" && matchDate < "2024-07-01"'),
   'Circular 28 must not be shown for matches before its official issue date.');
 assert.ok(analysis.includes('prompt_version:"nova-ref-evidence-fusion-v6",analysis_mode:analysisMode'),
@@ -67,3 +75,7 @@ assert.ok(detail.includes('evidence_integrity') && detail.includes('missing_evid
   'Case detail must expose evidence integrity and missing-evidence limitations.');
 
 console.log('NOVA REF analysis-flow guardrails: PASS');
+
+const supabaseClient = fs.readFileSync('src/lib/supabase.ts', 'utf8');
+assert.ok(supabaseClient.includes("AppState.addEventListener('change'") && supabaseClient.includes('startAutoRefresh()') && supabaseClient.includes('stopAutoRefresh()'),
+  'Native Supabase token refresh must follow foreground/background app lifecycle.');
