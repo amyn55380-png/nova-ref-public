@@ -15,6 +15,8 @@ assert.equal((intake.match(/probe_only/g) ?? []).length, 0,
   'The mobile intake flow must not run a Gemini probe that can discard the case before persistence.');
 assert.ok(intake.includes("if(consentToAI&&assets.length>0&&!uploadProblems.length)"),
   'External AI processing must require explicit consent, at least one selected evidence file, and successful evidence uploads.');
+assert.ok(intake.includes('const blob=await response.blob();const size=blob.size;'),
+  'The mobile upload limit and evidence metadata must use the actual blob byte size, not only picker-reported metadata.');
 assert.ok(intake.includes("else if(!assets.length)setEvidenceNotice("),
   'A case without media must be saved without queueing an AI job that the backend cannot process.');
 const evidencePreflight = analysis.indexOf('const {data:preflightEvidence,error:preflightEvidenceError}');
