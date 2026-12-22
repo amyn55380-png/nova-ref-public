@@ -161,6 +161,22 @@ Deno.serve(async (req: Request) => {
         .eq("id",caseId).eq("created_by",userId).single();
       if (caseError || !ownedCase) return respond({error:"Case not found"},404);
       caseRow = ownedCase;
+      // Reject empty or invalid evidence before creating a durable queue job.
+      // This server-side check also protects retries initiated from case details.
+      const {data:preflightEvidence,error:preflightEvidenceError} = await admin.from("case_evidence")
+        .select("id,mime_type,size_bytes")
+        .eq("case_id",caseId).eq("created_by",userId);
+      if (preflightEvidenceError) return respond({error:"Could not verify uploaded evidence before queueing analysis."},500);
+      if (!preflightEvidence?.length) return respond({error:"No uploaded image or video evidence is attached to this case. Upload evidence before starting analysis."},422);
+      if (preflightEvidence.length > 4) return respond({error:"A maximum of four evidence files can be analyzed per case."},422);
+      const supportedEvidenceMimeTypes = ["video/mp4","video/quicktime","video/webm","image/jpeg","image/png","image/webp"];
+      if (preflightEvidence.some((item:any)=>!supportedEvidenceMimeTypes.includes(String(item.mime_type)))) {
+        return respond({error:"One or more evidence files have an unsupported media type."},415);
+      }
+      const preflightTotalBytes = preflightEvidence.reduce((sum:number,item:any)=>sum+Number(item.size_bytes??0),0);
+      if (!Number.isSafeInteger(preflightTotalBytes) || preflightTotalBytes < 1 || preflightTotalBytes > MAX_BYTES) {
+        return respond({error:"Combined evidence size is invalid or exceeds the 50 MB analysis limit."},413);
+      }
       const consentAt = new Date().toISOString();
       const {error:consentError} = await admin.from("referee_cases")
         .update({ai_processing_consent_at:consentAt,ai_processing_consent_version:CONSENT_VERSION})
@@ -429,6 +445,14 @@ Deno.serve(async (req: Request) => {
       // Expose media processing status from files actually sent to the model.
       const processedVideos = evidenceDetails.filter((item:any)=>String(item.mime_type).startsWith("video/"));
       result.video_analysis_status = processedVideos.length ? "video_processed" : "no_video";
+      result.video_sampling_fps = processedVideos.length ? 2.0 : null;
+      result.video_timestamp_precision = processedVideos.length ? "sampled_estimated" : "not_applicable";
+      result.video_sampling_note_ar = processedVideos.length
+        ? "معدل أخذ العينات المهيأ في طلب التحليل هو 2 إطار/ثانية. هذه مراجعة عينات وليست مراجعة إطارًا بإطار؛ قد تفوت التلامسات السريعة واللحظات العابرة، ولا تصلح وحدها لإثبات توقيت لحظة لعب الكرة أو خطأ تحكيمي دقيق."
+        : "لا يوجد فيديو ضمن الأدلة التي أُرسلت للتحليل.";
+      result.video_sampling_note_en = processedVideos.length
+        ? "The configured video sampling rate is 2 frames per second. This is sampled review, not frame-by-frame analysis; brief contacts and transient events may be missed, so it cannot independently establish the exact ball-played moment or a precise refereeing infringement."
+        : "No video was included in the evidence submitted for analysis.";
       result.video_filenames = processedVideos.map((item:any)=>item.file_name);
       result.image_analysis_status = evidenceDetails.some((item:any)=>String(item.mime_type).startsWith("image/")) ? "images_processed" : "no_images";
       result.image_filenames = evidenceDetails.filter((item:any)=>String(item.mime_type).startsWith("image/")).map((item:any)=>item.file_name);

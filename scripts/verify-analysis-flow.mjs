@@ -13,8 +13,27 @@ assert.ok(caseInsert >= 0 && evidenceUpload > caseInsert && analysisInvoke > evi
   'A case and its evidence must be persisted before the analysis provider is invoked.');
 assert.equal((intake.match(/probe_only/g) ?? []).length, 0,
   'The mobile intake flow must not run a Gemini probe that can discard the case before persistence.');
-assert.ok(intake.includes("if(consentToAI&&!uploadProblems.length)"),
-  'External AI processing must remain gated by explicit consent and complete evidence upload.');
+assert.ok(intake.includes("if(consentToAI&&assets.length>0&&!uploadProblems.length)"),
+  'External AI processing must require explicit consent, at least one selected evidence file, and successful evidence uploads.');
+assert.ok(intake.includes('const blob=await response.blob();const size=blob.size;'),
+  'The mobile upload limit and evidence metadata must use the actual blob byte size, not only picker-reported metadata.');
+assert.ok(intake.includes("else if(!assets.length)setEvidenceNotice("),
+  'A case without media must be saved without queueing an AI job that the backend cannot process.');
+const evidencePreflight = analysis.indexOf('const {data:preflightEvidence,error:preflightEvidenceError}');
+const enqueueRun = analysis.indexOf('.insert({case_id:caseId,user_id:userId,status:"queued"');
+assert.ok(evidencePreflight >= 0 && enqueueRun > evidencePreflight,
+  'The backend must verify evidence exists and is valid before creating a durable analysis job.');
+assert.ok(analysis.includes('No uploaded image or video evidence is attached to this case'),
+  'The backend must reject empty-evidence analysis requests before queueing.');
+assert.ok(detail.includes("if(!evidence.length){setRetryMessage("),
+  'Case-detail retry must be blocked when the case has no attached evidence.');
+assert.ok(detail.includes('grantConsentAndAnalyze') && detail.includes('I consent and start analysis'),
+  'A case saved without external-AI consent must offer a clear, separate consent action before analysis.');
+assert.ok(detail.includes('disabled={retryBusy||consentBusy}'),
+  'Consent submission and retry must not be started concurrently from the case detail screen.');
+const account = fs.readFileSync('app/(tabs)/account.tsx', 'utf8');
+assert.ok(account.includes('handleAgeConfirmationChange') && account.includes('age_confirmed_18_plus:false') && account.includes('professional_use_confirmed:false'),
+  'Turning off the adult/professional attestation must persist its revocation to the authenticated account.');
 
 assert.ok(analysis.includes('auth.getUser()'), 'The function must authenticate the user JWT.');
 assert.ok(analysis.includes('verify_nova_ref_analysis_worker_token') && analysis.includes('claim_nova_ref_analysis_job'),
@@ -63,6 +82,14 @@ assert.ok(report.includes('geometry_integrity') && detail.includes('geometry_int
 
 assert.ok(report.includes('Evidence Timeline') && report.includes('Legal References') && report.includes('Evidence Index') && report.includes('official_reference_links'),
   'PDF report must retain evidence timeline, legal references and evidence index.');
+assert.ok(analysis.includes('video_sampling_fps') && analysis.includes('sampled_estimated'),
+  'The saved analysis must disclose the configured video sampling rate and non-frame-accurate timestamp precision.');
+assert.ok(report.includes('video_sampling_note_ar') && report.includes('video_timestamp_precision'),
+  'The PDF report must disclose video sampling and timestamp limitations.');
+assert.ok(report.includes("arr(r.video_filenames).join(', ')||r.video_filename"),
+  'The PDF must display the video filename array actually persisted by the backend.');
+assert.ok(detail.includes('video_sampling_note_ar') && detail.includes('video_sampling_fps'),
+  'The case detail screen must disclose video sampling and timestamp limitations.');
 assert.ok(detail.includes('evidence_integrity') && detail.includes('missing_evidence'),
   'Case detail must expose evidence integrity and missing-evidence limitations.');
 
