@@ -77,6 +77,8 @@ assert.ok(analysis.includes('video_sampling_fps') && analysis.includes('sampled_
   'The saved analysis must disclose the configured video sampling rate and non-frame-accurate timestamp precision.');
 assert.ok(report.includes('video_sampling_note_ar') && report.includes('video_timestamp_precision'),
   'The PDF report must disclose video sampling and timestamp limitations.');
+assert.ok(report.includes("arr(r.video_filenames).join(', ')||r.video_filename"),
+  'The PDF must display the video filename array actually persisted by the backend.');
 assert.ok(detail.includes('video_sampling_note_ar') && detail.includes('video_sampling_fps'),
   'The case detail screen must disclose video sampling and timestamp limitations.');
 assert.ok(detail.includes('evidence_integrity') && detail.includes('missing_evidence'),
