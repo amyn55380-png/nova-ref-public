@@ -463,6 +463,17 @@ Deno.serve(async (req: Request) => {
           pinpoint: [passage.law_number ? "Law "+passage.law_number : "", passage.section_ref ?? "", passage.page_number ? "p. "+passage.page_number : ""].filter(Boolean).join(" · ")
         }];
       });
+      // A supplied passage is not a citation. If the model fails to cite an exact
+      // passage ID from this run's snapshot, suppress its free-form legal claims.
+      if (sourceSnapshot.length && result.citations.length === 0) {
+        result.analysis_mode = "editorial_preliminary";
+        result.official_law_status = "no_valid_passage_citations";
+        result.confidence = "low";
+        result.legal_analysis_ar = "لم ينتج التحليل إحالة صالحة إلى مقطع قانوني موثّق من النسخة المطابقة؛ لذلك لا نعتمد أي استنتاج قانوني.";
+        result.legal_analysis_en = "The analysis did not produce a valid citation to a verified passage from the matching edition; no legal conclusion is accepted.";
+        result.legal_analysis = result.legal_analysis_ar;
+        result.applicable_law = result.legal_analysis_ar;
+      }
       if (!sourceSnapshot.length) {
         result.legal_analysis_ar = "لا يتوفر نص قانون رسمي موثّق ومسموح باستخدامه لهذه الواقعة.";
         result.legal_analysis_en = "No verified and permitted official law text is available for this incident.";
