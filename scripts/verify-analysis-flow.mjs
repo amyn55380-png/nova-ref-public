@@ -33,6 +33,8 @@ assert.ok(analysis.includes('consent_to_google_gemini !== true'), 'The function 
 assert.ok(analysis.includes('official_sources.is_active'), 'Only active source records may be considered.');
 assert.ok(analysis.includes('content_rights_status') && analysis.includes('ingestion_status === "ready"'),
   'Unlicensed or non-ready legal sources must be excluded.');
+assert.ok(analysis.includes('if (sourceSnapshot.length && result.citations.length === 0)') && analysis.includes('no_valid_passage_citations'),
+  'A model response without an exact accepted passage citation must not retain free-form legal conclusions.');
 assert.ok(analysis.includes('verifiedPassages.get(citation.passage_id)'),
   'Model-generated citation IDs must be checked against the exact verified passage snapshot.');
 assert.ok(analysis.includes('result.confidence="low"') && analysis.includes('result.citations=[]'),
