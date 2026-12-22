@@ -73,6 +73,12 @@ assert.ok(report.includes('geometry_integrity') && detail.includes('geometry_int
 
 assert.ok(report.includes('Evidence Timeline') && report.includes('Legal References') && report.includes('Evidence Index') && report.includes('official_reference_links'),
   'PDF report must retain evidence timeline, legal references and evidence index.');
+assert.ok(analysis.includes('video_sampling_fps') && analysis.includes('sampled_estimated'),
+  'The saved analysis must disclose the configured video sampling rate and non-frame-accurate timestamp precision.');
+assert.ok(report.includes('video_sampling_note_ar') && report.includes('video_timestamp_precision'),
+  'The PDF report must disclose video sampling and timestamp limitations.');
+assert.ok(detail.includes('video_sampling_note_ar') && detail.includes('video_sampling_fps'),
+  'The case detail screen must disclose video sampling and timestamp limitations.');
 assert.ok(detail.includes('evidence_integrity') && detail.includes('missing_evidence'),
   'Case detail must expose evidence integrity and missing-evidence limitations.');
 
