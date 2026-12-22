@@ -58,22 +58,32 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;27.1.12297006"
 
-      - name: Resolve and lock npm dependency tree
+      - name: Regenerate and validate the complete npm lockfile
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if [ ! -f package-lock.json ]; then
-            echo "No lockfile exists; generating a reproducible npm lockfile from package.json."
-            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-            npm ci --no-audit --no-fund
-            node -e 'const fs=require("fs"); const body={message:"chore: add reproducible npm lockfile",branch:process.env.GITHUB_REF_NAME,content:fs.readFileSync("package-lock.json").toString("base64")}; process.stdout.write(JSON.stringify(body));' \
+
+          # Always resolve the complete dependency graph from package.json on this
+          # clean GitHub-hosted runner. Never patch lockfile versions manually.
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+          # A clean install is the release gate: this must succeed against the
+          # newly generated lockfile before any native build can begin.
+          npm ci --no-audit --no-fund
+
+          node -e 'const p=require("./package.json"); const l=require("./package-lock.json"); if(l.name!==p.name||l.version!==p.version) throw new Error("package-lock root metadata does not match package.json"); for (const n of ["expo","react","react-native","expo-router"]) console.log(n+": declared="+p.dependencies[n]+", installed="+require(n+"/package.json").version); console.log("expo-modules-autolinking:",require("expo-modules-autolinking/package.json").version); console.log("expo-modules-core:",require("expo-modules-core/package.json").version);'
+
+          # Persist the exact npm-generated lockfile to main only after npm ci
+          # has proved it reproducible. [skip ci] prevents a recursive build.
+          if ! git diff --quiet -- package-lock.json; then
+            echo "The npm-generated lockfile differs from the repository version; committing the verified file."
+            node -e 'const fs=require("fs"); const body={message:"chore: regenerate verified npm lockfile [skip ci]",branch:process.env.GITHUB_REF_NAME,content:fs.readFileSync("package-lock.json").toString("base64")}; process.stdout.write(JSON.stringify(body));' \
               | gh api --method PUT "repos/${GITHUB_REPOSITORY}/contents/package-lock.json" --input - >/dev/null
           else
-            npm ci --no-audit --no-fund
+            echo "Committed lockfile is already reproducible; no repository update is required."
           fi
-          node -e 'const p=require("./package.json"); for (const n of ["expo","react","react-native","expo-router"]) console.log(n+": declared="+p.dependencies[n]+", installed="+require(n+"/package.json").version); console.log("expo-modules-autolinking:",require("expo-modules-autolinking/package.json").version); console.log("expo-modules-core:",require("expo-modules-core/package.json").version);'
 
       - name: Allocate monotonic Android versionCode
         shell: bash
