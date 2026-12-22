@@ -11,13 +11,21 @@ export default function AccountScreen(){
  const [busy,setBusy]=useState(false);
 
  useEffect(()=>{
-  supabase?.auth.getUser().then(({data})=>{
-   const user=data.user;
+  if(!supabase)return;
+  let mounted=true;
+  const applyUser=(user:any)=>{
+   if(!mounted)return;
    setEmail(user?.email??null);
    const confirmed=user?.user_metadata?.age_confirmed_18_plus===true&&user?.user_metadata?.professional_use_confirmed===true;
    setAgeConfirmed(confirmed);
    setAttestationSaved(confirmed);
+  };
+  const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>applyUser(session?.user??null));
+  supabase.auth.getSession().then(({data,error})=>{
+   if(error){if(mounted)Alert.alert('تعذر التحقق من الجلسة','افتح الحساب وسجّل الدخول مرة أخرى. / Please sign in again.');return;}
+   applyUser(data.session?.user??null);
   });
+  return ()=>{mounted=false;subscription.unsubscribe();};
  },[]);
 
  const handleAgeConfirmationChange=async(value:boolean)=>{
