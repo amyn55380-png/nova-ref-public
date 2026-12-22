@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {AppState, Platform} from 'react-native';
 import { createClient } from '@supabase/supabase-js';
 
 // The Supabase URL and publishable key are public client configuration.
@@ -22,3 +23,15 @@ export const supabase = isSupabaseConfigured
       },
     })
   : null;
+
+// Supabase cannot infer native app foreground state. Keep refresh active only while visible.
+// Register once at module scope so all screens share the same client lifecycle.
+if (Platform.OS !== 'web') {
+  AppState.addEventListener('change', (state) => {
+    if (state === 'active') {
+      void supabase?.auth.startAutoRefresh();
+    } else {
+      void supabase?.auth.stopAutoRefresh();
+    }
+  });
+}
