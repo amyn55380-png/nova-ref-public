@@ -25,6 +25,8 @@ assert.ok(analysis.includes('No uploaded image or video evidence is attached to 
   'The backend must reject empty-evidence analysis requests before queueing.');
 assert.ok(detail.includes("if(!evidence.length){setRetryMessage("),
   'Case-detail retry must be blocked when the case has no attached evidence.');
+assert.ok(detail.includes('grantConsentAndAnalyze') && detail.includes('I consent and start analysis'),
+  'A case saved without external-AI consent must offer a clear, separate consent action before analysis.');
 
 assert.ok(analysis.includes('auth.getUser()'), 'The function must authenticate the user JWT.');
 assert.ok(analysis.includes('verify_nova_ref_analysis_worker_token') && analysis.includes('claim_nova_ref_analysis_job'),
