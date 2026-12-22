@@ -37,7 +37,7 @@ export default function NewCaseScreen(){
     if(!allowedMime.includes(mime)){uploadProblems.push(filename+': نوع الملف غير مدعوم');continue;}
     try{
      const response=await fetch(asset.uri);if(!response.ok)throw new Error('تعذر قراءة الملف من الهاتف');
-     const blob=await response.blob();const size=asset.fileSize??blob.size;
+     const blob=await response.blob();const size=blob.size;
      if(size<1||size>MAX_FILE_BYTES)throw new Error('حجم الملف غير صالح أو يتجاوز حد 50 ميجابايت');
      totalUploadedBytes+=size;if(totalUploadedBytes>MAX_FILE_BYTES)throw new Error('تجاوز إجمالي الأدلة حد 50 ميجابايت للتحليل');
      const path=auth.user.id+'/'+caseRow.id+'/'+Date.now()+'-'+Math.random().toString(36).slice(2)+'-'+filename;
