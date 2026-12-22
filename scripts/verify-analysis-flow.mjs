@@ -29,6 +29,8 @@ assert.ok(detail.includes("if(!evidence.length){setRetryMessage("),
   'Case-detail retry must be blocked when the case has no attached evidence.');
 assert.ok(detail.includes('grantConsentAndAnalyze') && detail.includes('I consent and start analysis'),
   'A case saved without external-AI consent must offer a clear, separate consent action before analysis.');
+assert.ok(detail.includes('disabled={retryBusy||consentBusy}'),
+  'Consent submission and retry must not be started concurrently from the case detail screen.');
 const account = fs.readFileSync('app/(tabs)/account.tsx', 'utf8');
 assert.ok(account.includes('handleAgeConfirmationChange') && account.includes('age_confirmed_18_plus:false') && account.includes('professional_use_confirmed:false'),
   'Turning off the adult/professional attestation must persist its revocation to the authenticated account.');
