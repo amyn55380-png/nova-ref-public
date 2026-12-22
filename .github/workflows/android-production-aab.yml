@@ -79,7 +79,10 @@ jobs:
           # has proved it reproducible. [skip ci] prevents a recursive build.
           if ! git diff --quiet -- package-lock.json; then
             echo "The npm-generated lockfile differs from the repository version; committing the verified file."
-            node -e 'const fs=require("fs"); const body={message:"chore: regenerate verified npm lockfile [skip ci]",branch:process.env.GITHUB_REF_NAME,content:fs.readFileSync("package-lock.json").toString("base64")}; process.stdout.write(JSON.stringify(body));' \
+            CURRENT_LOCK_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/contents/package-lock.json?ref=${GITHUB_REF_NAME}" --jq .sha)"
+            test -n "$CURRENT_LOCK_SHA"
+            export CURRENT_LOCK_SHA
+            node -e 'const fs=require("fs"); const body={message:"chore: regenerate verified npm lockfile [skip ci]",branch:process.env.GITHUB_REF_NAME,sha:process.env.CURRENT_LOCK_SHA,content:fs.readFileSync("package-lock.json").toString("base64")}; process.stdout.write(JSON.stringify(body));' \
               | gh api --method PUT "repos/${GITHUB_REPOSITORY}/contents/package-lock.json" --input - >/dev/null
           else
             echo "Committed lockfile is already reproducible; no repository update is required."
