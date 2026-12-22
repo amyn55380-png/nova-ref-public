@@ -49,7 +49,7 @@ export default function NewCaseScreen(){
     }catch(e){uploadProblems.push(filename+': '+(e instanceof Error?e.message:'فشل الرفع'))}
    }
    let analysisData:any=null,invokeError:any=null,analysisRunStatus:string|null=null;
-    if(consentToAI&&!uploadProblems.length){
+    if(consentToAI&&assets.length>0&&!uploadProblems.length){
      const invoked=await supabase.functions.invoke('analyze-case',{body:{case_id:caseRow.id,consent_to_google_gemini:true,age_confirmed_18_plus:true,professional_use_confirmed:true}});
      analysisData=invoked.data;invokeError=invoked.error;
      if(!invokeError&&analysisData?.queued&&analysisData?.run_id){
@@ -73,6 +73,7 @@ export default function NewCaseScreen(){
     }
     if(!consentToAI)setEvidenceNotice('تم حفظ الحالة ومرفقاتها دون إرسال وصفها إلى خدمة ذكاء اصطناعي؛ لم يتم منح موافقة الإرسال الخارجي.');
     else if(uploadProblems.length)setEvidenceNotice('لم نرسل الحالة للتحليل حتى لا نحلل مجموعة أدلة ناقصة. أصلح رفع المرفقات ثم أعد إنشاء الحالة: '+uploadProblems.join('؛ '));
+    else if(!assets.length)setEvidenceNotice('تم حفظ الحالة دون تشغيل الذكاء الاصطناعي؛ أرفق صورة أو فيديو مدعومًا لبدء التحليل. / Case saved without AI analysis. Attach at least one supported image or video to start analysis.');
     else if(invokeError)setEvidenceNotice('تعذر إرسال مهمة التحليل: '+invokeError.message);
     else if(analysisData?.queued&&analysisRunStatus==='succeeded')setEvidenceNotice('اكتمل التحليل وحُفظ التقرير في سجل الحالة.');
     else if(analysisData?.queued&&analysisRunStatus==='failed')setEvidenceNotice('فشل التحليل. افتح سجل الحالة لمراجعة سبب الفشل وإعادة المحاولة.');
