@@ -355,7 +355,7 @@ Deno.serve(async (req: Request) => {
       }
       if (!evidenceParts.length) throw new Error("No supported evidence files were available for analysis.");
   
-      const analysisMode = sourceSnapshot.length ? "official_grounded" : "editorial_preliminary";
+      let analysisMode = sourceSnapshot.length ? "official_grounded" : "editorial_preliminary";
       const prompt = [
         "You are NOVA REF, an evidence-led football refereeing video analysis assistant.",
         "Analyze the attached match video(s) and/or images. Treat different videos as separate camera views unless synchronization is clearly proven. Never invent timestamps, player identity, ball contact, offside lines, laws, sources, or referee communications.",
@@ -466,7 +466,10 @@ Deno.serve(async (req: Request) => {
       // A supplied passage is not a citation. If the model fails to cite an exact
       // passage ID from this run's snapshot, suppress its free-form legal claims.
       if (sourceSnapshot.length && result.citations.length === 0) {
-        result.analysis_mode = "editorial_preliminary";
+        // A source snapshot alone does not make an uncited result legally grounded.
+        // Keep the API response, persisted result, and audit event in the same mode.
+        analysisMode = "editorial_preliminary";
+        result.analysis_mode = analysisMode;
         result.official_law_status = "no_valid_passage_citations";
         result.confidence = "low";
         result.legal_analysis_ar = "لم ينتج التحليل إحالة صالحة إلى مقطع قانوني موثّق من النسخة المطابقة؛ لذلك لا نعتمد أي استنتاج قانوني.";
