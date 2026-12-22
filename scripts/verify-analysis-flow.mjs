@@ -17,6 +17,14 @@ assert.ok(intake.includes("if(consentToAI&&assets.length>0&&!uploadProblems.leng
   'External AI processing must require explicit consent, at least one selected evidence file, and successful evidence uploads.');
 assert.ok(intake.includes("else if(!assets.length)setEvidenceNotice("),
   'A case without media must be saved without queueing an AI job that the backend cannot process.');
+const evidencePreflight = analysis.indexOf('const {data:preflightEvidence,error:preflightEvidenceError}');
+const enqueueRun = analysis.indexOf('.insert({case_id:caseId,user_id:userId,status:"queued"');
+assert.ok(evidencePreflight >= 0 && enqueueRun > evidencePreflight,
+  'The backend must verify evidence exists and is valid before creating a durable analysis job.');
+assert.ok(analysis.includes('No uploaded image or video evidence is attached to this case'),
+  'The backend must reject empty-evidence analysis requests before queueing.');
+assert.ok(detail.includes("if(!evidence.length){setRetryMessage("),
+  'Case-detail retry must be blocked when the case has no attached evidence.');
 
 assert.ok(analysis.includes('auth.getUser()'), 'The function must authenticate the user JWT.');
 assert.ok(analysis.includes('verify_nova_ref_analysis_worker_token') && analysis.includes('claim_nova_ref_analysis_job'),
