@@ -1,4 +1,6 @@
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {router} from 'expo-router';
 import {Alert,ScrollView,Text,TextInput,TouchableOpacity,View,ActivityIndicator,Switch} from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import EvidenceVideoPlayer from '../../components/EvidenceVideoPlayer';
@@ -12,7 +14,33 @@ function formatDuration(milliseconds?:number|null){if(milliseconds==null||!Numbe
 function formatBytes(bytes?:number|null){if(bytes==null||!Number.isFinite(bytes)||bytes<0)return 'غير متاح / N/A';return bytes>=1024*1024?(bytes/1024/1024).toFixed(1)+' MB':(bytes/1024).toFixed(0)+' KB'}
 export default function NewCaseScreen(){
  const [title,setTitle]=useState(''),[season,setSeason]=useState('2026/27'),[matchDate,setMatchDate]=useState(''),[incidentType,setIncidentType]=useState('other'),[competition,setCompetition]=useState(''),[minute,setMinute]=useState(''),[context,setContext]=useState(''),[description,setDescription]=useState('');
- const [assets,setAssets]=useState<ImagePicker.ImagePickerAsset[]>([]),[busy,setBusy]=useState(false),[analysis,setAnalysis]=useState<Analysis|null>(null),[evidenceNotice,setEvidenceNotice]=useState(''),[consentToAI,setConsentToAI]=useState(false);
+ const [assets,setAssets]=useState<ImagePicker.ImagePickerAsset[]>([]),[busy,setBusy]=useState(false),[analysis,setAnalysis]=useState<Analysis|null>(null),[evidenceNotice,setEvidenceNotice]=useState(''),[consentToAI,setConsentToAI]=useState(false),[draftReady,setDraftReady]=useState(false);
+ const DRAFT_KEY='nova-ref:new-case-draft:v1';
+ useEffect(()=>{
+  let active=true;
+  AsyncStorage.getItem(DRAFT_KEY).then(raw=>{
+   if(!active)return;
+   if(raw){
+    try{const draft=JSON.parse(raw);
+     setTitle(typeof draft.title==='string'?draft.title:'');
+     setSeason(typeof draft.season==='string'?draft.season:'2026/27');
+     setMatchDate(typeof draft.matchDate==='string'?draft.matchDate:'');
+     setIncidentType(typeof draft.incidentType==='string'?draft.incidentType:'other');
+     setCompetition(typeof draft.competition==='string'?draft.competition:'');
+     setMinute(typeof draft.minute==='string'?draft.minute:'');
+     setContext(typeof draft.context==='string'?draft.context:'');
+     setDescription(typeof draft.description==='string'?draft.description:'');
+     if(draft.title||draft.description)setEvidenceNotice('استعدنا مسودة الحالة تلقائيًا. أعد اختيار ملفات الفيديو/الصور بعد العودة إلى الشاشة. / Draft restored. Re-select media files after returning to this screen.');
+    }catch{AsyncStorage.removeItem(DRAFT_KEY).catch(()=>{});}
+   }
+   setDraftReady(true);
+  }).catch(()=>setDraftReady(true));
+  return()=>{active=false};
+ },[]);
+ useEffect(()=>{
+  if(!draftReady)return;
+  AsyncStorage.setItem(DRAFT_KEY,JSON.stringify({title,season,matchDate,incidentType,competition,minute,context,description})).catch(()=>{});
+ },[draftReady,title,season,matchDate,incidentType,competition,minute,context,description]);
  const field=(label:string,value:string,set:(v:string)=>void,multiline=false,keyboardType:'default'|'numeric'='default')=><View style={{gap:7}}><Text style={{color:'#DCE6F4',fontWeight:'700'}}>{label}</Text><TextInput value={value} onChangeText={set} keyboardType={keyboardType} multiline={multiline} textAlignVertical={multiline?'top':'center'} placeholderTextColor="#71819A" style={{backgroundColor:'#111B2B',borderColor:'#293A52',borderWidth:1,borderRadius:12,color:'white',padding:13,minHeight:multiline?125:48}}/></View>;
  const chooseEvidence=async()=>{const permission=await ImagePicker.requestMediaLibraryPermissionsAsync();if(!permission.granted){Alert.alert('إذن مطلوب','اسمح بالوصول إلى الصور والفيديوهات التي تختارها لإرفاق أدلة الحالة.');return;}const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images','videos'],allowsMultipleSelection:true,selectionLimit:4,quality:0.8});if(!result.canceled)setAssets(result.assets)};
  const submit=async()=>{
@@ -23,7 +51,21 @@ export default function NewCaseScreen(){
   const selectedTotalBytes=assets.reduce((sum,asset)=>sum+(asset.fileSize??0),0);if(selectedTotalBytes>MAX_FILE_BYTES)return Alert.alert('حجم الأدلة كبير','الحد الإجمالي للملفات المرسلة للتحليل هو 50 ميجابايت.');
   setBusy(true);setAnalysis(null);setEvidenceNotice('');
   try{
-   const {data:auth}=await supabase.auth.getUser();if(!auth.user)throw new Error('Please sign in first.');
+   // Read the persisted session first, refresh it once if it has expired, then
+   // validate the access token with Supabase Auth before creating any database rows.
+   let {data:sessionData,error:sessionError}=await supabase.auth.getSession();
+   let session=sessionData.session;
+   if(!session){
+    const refreshed=await supabase.auth.refreshSession();
+    session=refreshed.data.session;
+    sessionError=refreshed.error;
+   }
+   if(!session?.access_token)throw new Error('AUTH_REQUIRED');
+   const {data:auth,error:authError}=await supabase.auth.getUser(session.access_token);
+   if(authError||!auth.user){
+    if(authError)throw new Error('AUTH_SESSION_INVALID: '+authError.message);
+    throw new Error('AUTH_REQUIRED');
+   }
    // Do not run a separate Gemini readiness probe here. A probe failure previously returned
    // before the case and its evidence were saved, which made the user's real upload disappear.
    // Persist the case and selected evidence first; the actual analysis request will report
@@ -82,14 +124,24 @@ export default function NewCaseScreen(){
     else if(uploaded)setEvidenceNotice('تم حفظ '+uploaded+' مرفقاً، لكن الخادم لم يؤكد تحليل أي ملف.');
     else setEvidenceNotice('لم يتم إرفاق ملفات. التحليل يعتمد على وصف الواقعة النصي فقط.');
     if(invokeError)Alert.alert('تم حفظ الحالة','تعذر تشغيل التحليل حالياً: '+invokeError.message);
+    await AsyncStorage.removeItem(DRAFT_KEY).catch(()=>{});
     setTitle('');setCompetition('');setMatchDate('');setMinute('');setContext('');setDescription('');setAssets([]);
-  }catch(e){Alert.alert('تعذر حفظ الحالة',e instanceof Error?e.message:'Unknown error')}
+  }catch(e){
+   const message=e instanceof Error?e.message:'Unknown error';
+   if(message==='AUTH_REQUIRED'||message.startsWith('AUTH_SESSION_INVALID')){
+    Alert.alert('يلزم تسجيل الدخول / Sign in required','انتهت جلسة الدخول أو لم يتم العثور عليها. بيانات الحالة التي أدخلتها ما زالت ظاهرة هنا؛ افتح الحساب وسجّل الدخول ثم ارجع واضغط الحفظ مرة أخرى. / Your entered form is still on this screen. Sign in, return here, and save again.',[
+     {text:'لاحقًا / Later',style:'cancel'},
+     {text:'فتح الحساب / Open account',onPress:()=>router.push('/(tabs)/account')}
+    ]);
+   }else Alert.alert('تعذر حفظ الحالة',message);
+  }
   finally{setBusy(false)}
  };
  return <ScrollView style={{flex:1,backgroundColor:'#080D18'}} contentContainerStyle={{padding:22,paddingTop:60,paddingBottom:40,gap:18}}>
   <Text style={{color:'#70D6C5',fontSize:13,letterSpacing:2,fontWeight:'800'}}>CASE INTAKE</Text>
   <Text style={{color:'white',fontSize:27,fontWeight:'900'}}>تسجيل حالة تحكيمية</Text>
   <Text style={{color:'#AAB8CC'}}>أدخل الوقائع كما حدثت، وافصل بين المشاهدة والاستنتاج.</Text>
+  <Text style={{color:'#70D6C5',fontSize:11}}>{draftReady?'تُحفظ بيانات النموذج تلقائيًا كمسودة على هذا الهاتف. / Form fields are auto-saved locally.':'جارٍ استعادة المسودة / Restoring draft…'}</Text>
   {field('عنوان الحالة / Case title',title,setTitle)}
   {field('الموسم / Season',season,setSeason)}
   <View style={{gap:9}}>

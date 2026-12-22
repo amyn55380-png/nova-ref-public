@@ -1,3 +1,4 @@
+import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 
@@ -22,3 +23,12 @@ export const supabase = isSupabaseConfigured
       },
     })
   : null;
+
+// React Native does not have a browser tab lifecycle. Explicitly pause token refresh
+// while the app is backgrounded and resume it when the app becomes active.
+if (supabase) {
+  AppState.addEventListener('change', (state) => {
+    if (state === 'active') supabase.auth.startAutoRefresh();
+    else supabase.auth.stopAutoRefresh();
+  });
+}
