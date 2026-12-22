@@ -1,5 +1,8 @@
 # NOVA REF V4 — Evidence Fusion & Durable Analysis Queue
 
+> **Historical snapshot:** The version-25 deployment note and HTTP 400 provider-probe result below describe an earlier verification point. They are not the current live deployment status. The latest live inspection on 2026-12-22 found Edge Function version 23 with source exactly matching the current main branch, a healthy durable worker empty-queue path, and no authenticated Gemini generation test. See [the refreshed runtime audit](GEMINI_RUNTIME_AND_PRODUCT_AUDIT_2026-12-21.md) for the current verified status.
+
+
 ## Implemented in the development branch
 
 - Supabase Edge Function `analyze-case` deployed as version 25.
