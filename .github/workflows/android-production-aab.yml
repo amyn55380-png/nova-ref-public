@@ -358,22 +358,8 @@ jobs:
           ls -lh dist/
           echo "verified=true" >> "$GITHUB_OUTPUT"
 
-      - name: Upload signed production bundle
-        if: ${{ always() && steps.verify_release.outputs.verified == 'true' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: nova-ref-android-production-aab
-          path: |
-            dist/NOVA-REF-2.0.2-release.apk
-            dist/NOVA-REF-2.0.2-production.aab
-            dist/SHA256SUMS.txt
-            apk-signature-verification.txt
-            aab-signature-verification.txt
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retrieve previous signed release for upgrade test
+      - name: Retrieve previous signed release for mandatory upgrade test
         id: previous_release
-        continue-on-error: true
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -395,12 +381,10 @@ jobs:
           [[ "$PREVIOUS_CERT" == "$EXPECTED_CERT" ]] || { echo "::error::Previous release APK does not use the original NOVA REF signing certificate."; exit 1; }
           echo "PREVIOUS_APK=$GITHUB_WORKSPACE/$PREVIOUS_APK" >> "$GITHUB_ENV"
 
-      # Keep emulator validation non-blocking for artifact publication; hosted emulator boot can be flaky.
-      - name: Test in-place update on Android emulator (no uninstall)
+      # Release publication is blocked unless the previous signed build upgrades in place.
+      - name: Test in-place update on Android emulator (mandatory; no uninstall)
         id: upgrade_test
-        timeout-minutes: 8
-        if: ${{ steps.previous_release.outcome == 'success' }}
-        continue-on-error: true
+        timeout-minutes: 12
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -418,31 +402,43 @@ jobs:
             echo "Installing previous signed NOVA REF release."
             adb install "$PREVIOUS_APK"
             adb shell monkey -p com.novaref.app 1 >/dev/null
-            echo "Applying new release with adb install -r; no uninstall is performed."
+            DATA_DIR_BEFORE="$(adb shell dumpsys package com.novaref.app | sed -n 's/.*dataDir=//p' | head -n 1 | tr -d '\r')"
+            test -n "$DATA_DIR_BEFORE"
+            echo "Existing app data directory before update: $DATA_DIR_BEFORE"
+            echo "Applying new release with adb install -r; no uninstall or data-clear is performed."
             adb install -r "$NEW_APK"
             PACKAGE_STATE="$(adb shell dumpsys package com.novaref.app)"
             grep -q "versionCode=$NOVA_REF_VERSION_CODE" <<<"$PACKAGE_STATE"
+            DATA_DIR_AFTER="$(adb shell dumpsys package com.novaref.app | sed -n 's/.*dataDir=//p' | head -n 1 | tr -d '\r')"
+            test "$DATA_DIR_AFTER" = "$DATA_DIR_BEFORE"
             adb shell pm path com.novaref.app
             adb shell monkey -p com.novaref.app 1 >/dev/null
-            echo "In-place update test passed: package identity, signature, and higher versionCode accepted."
+            echo "In-place update test passed: same package, same app data directory, original signature and higher versionCode."
 
       - name: Report upgrade-test status
-        if: ${{ always() && (steps.previous_release.outcome != 'success' || steps.upgrade_test.outcome == 'failure') }}
+        if: ${{ always() }}
         shell: bash
         run: |
           {
-            echo "## NOVA REF production artifact"
-            echo "The APK/AAB build and signing verification completed."
-            echo ""
-            echo "## In-place upgrade test"
-            if [[ "${{ steps.previous_release.outcome }}" != "success" ]]; then
-              echo "NOT RUN: previous signed release could not be retrieved and verified."
-            else
-              echo "FAILED: Android emulator did not complete the in-place update test."
-            fi
-            echo "The production artifact is still being uploaded because its signing checks passed."
+            echo "## NOVA REF production release gate"
+            echo "APK/AAB must pass signing checks and the mandatory in-place upgrade test before artifact publication."
+            echo "The emulator test checks package identity, versionCode, app data directory continuity, and successful launch."
+            echo "Android's package manager performs the update without uninstalling or clearing app data."
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Upload signed production bundle
+        if: ${{ always() && steps.verify_release.outputs.verified == 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: nova-ref-android-production-aab
+          path: |
+            dist/NOVA-REF-2.0.2-release.apk
+            dist/NOVA-REF-2.0.2-production.aab
+            dist/SHA256SUMS.txt
+            apk-signature-verification.txt
+            aab-signature-verification.txt
+          if-no-files-found: error
+          retention-days: 30
       - name: Remove signing material
         if: always()
         shell: bash
