@@ -392,11 +392,13 @@ jobs:
         with:
           api-level: 34
           target: google_apis
-          arch: x86_64
+          # GitHub-hosted runners may not expose /dev/kvm to the emulator process.
+          # ARM64 system images can run with software CPU emulation in this environment.
+          arch: arm64-v8a
           profile: pixel_2
           cores: 2
-          emulator-boot-timeout: 360
-          disable-linux-hw-accel: false
+          emulator-boot-timeout: 600
+          disable-linux-hw-accel: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
           script: |
             set -euo pipefail
@@ -430,7 +432,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload signed production bundle
-        if: ${{ always() && steps.verify_release.outputs.verified == 'true' }}
+        if: ${{ success() && steps.verify_release.outputs.verified == 'true' && steps.upgrade_test.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           name: nova-ref-android-production-aab
