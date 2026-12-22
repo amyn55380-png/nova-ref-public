@@ -20,6 +20,21 @@ export default function AccountScreen(){
   });
  },[]);
 
+ const handleAgeConfirmationChange=async(value:boolean)=>{
+  setAgeConfirmed(value);setAttestationSaved(false);
+  if(!value&&supabase&&email){
+   setBusy(true);
+   const {error}=await supabase.auth.updateUser({data:{
+    age_confirmed_18_plus:false,
+    professional_use_confirmed:false,
+    professional_use_confirmed_at:null
+   }});
+   setBusy(false);
+   if(error){setAgeConfirmed(true);setAttestationSaved(true);Alert.alert('تعذر إلغاء التأكيد',error.message);}
+   else setAttestationSaved(true);
+  }
+ };
+
  const persistAttestation=async()=>{
   if(!supabase||!ageConfirmed)return Alert.alert('تأكيد مطلوب','يجب تأكيد أن عمرك 18 عاماً أو أكثر وأن الاستخدام مهني.');
   setBusy(true);
@@ -63,7 +78,7 @@ export default function AccountScreen(){
   <Text style={{color:'#70D6C5',fontWeight:'800',letterSpacing:2}}>NOVA REF</Text>
   <Text style={{color:'white',fontSize:28,fontWeight:'900'}}>الحساب / Account</Text>
   <View style={{backgroundColor:'#111B2B',borderRadius:12,padding:14,flexDirection:'row',alignItems:'center',gap:10}}>
-   <Switch value={ageConfirmed} onValueChange={value=>{setAgeConfirmed(value);setAttestationSaved(false);}} trackColor={{false:'#42516A',true:'#70D6C5'}} thumbColor={ageConfirmed?'#08111D':'#DCE6F4'}/>
+   <Switch value={ageConfirmed} onValueChange={handleAgeConfirmationChange} trackColor={{false:'#42516A',true:'#70D6C5'}} thumbColor={ageConfirmed?'#08111D':'#DCE6F4'}/>
    <Text style={{color:'#DCE6F4',flex:1,fontSize:12,lineHeight:19}}>أؤكد أن عمري 18 عاماً أو أكثر وأن استخدامي لـ NOVA REF مهني أو تجاري في تحليل التحكيم، وليس استخداماً استهلاكياً عاماً. / I confirm I am 18+ and use NOVA REF for professional or business refereeing analysis, not general consumer use.</Text>
   </View>
   {email?<>
