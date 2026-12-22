@@ -9,6 +9,12 @@ Status: metadata verified; verbatim-text reuse is not authorized.
 | 2023/24 | [IFAB document catalogue](https://www.theifab.com/laws-of-the-game-documents/) and [English PDF](https://downloads.theifab.com/downloads/laws-of-the-game-2023-24?l=en) | Effective 1 July 2023; use for matches played under this edition, including 8 March 2024 | IFAB notes say English is authoritative if wording differs. The official catalogue lists an Arabic 2023/24 edition. | Metadata only; no verbatim passage ingestion |
 | 2026/27 | [IFAB document catalogue](https://www.theifab.com/laws-of-the-game-documents/) | Use only for matches governed by this edition; do not apply retroactively to 2023/24 matches | Check the edition-specific language notice; preserve English as controlling where IFAB says so. | Metadata only; no verbatim passage ingestion |
 
+## Arabic knowledge guide
+
+NOVA REF maintains an original explanatory Arabic guide at [NOVA_REF_ARABIC_REFEREEING_GUIDE_2026_27.md](./NOVA_REF_ARABIC_REFEREEING_GUIDE_2026_27.md). It is not an official IFAB translation and is not endorsed or certified by IFAB. It explains selected rules in original wording and links to official IFAB pages. It must not reproduce IFAB book text, page images, diagrams, or translations without documented permission.
+
+IFAB's Notes on the Laws state that its published official languages are English, French, German and Spanish, and that English is authoritative where wording diverges. The IFAB document catalogue also lists an Arabic 2026/27 edition. The Arabic catalogue entry is a useful official-hosted reference for comparison, but it does not by itself grant NOVA REF permission to copy, store, translate, or redistribute that edition.
+
 ## Rights decision
 
 The 2023/24 IFAB book states that the booklet may not be reproduced or translated, in whole or in part, without IFAB permission. IFAB Terms of Service clause 4.14 also says that linking to IFAB does not itself grant permission to reuse IFAB or third-party content, names, logos, pictures, or trademarks. Clause 4.15 grants a limited, non-transferable, royalty-free, non-exclusive licence for IFAB feeds/APIs on websites for non-commercial use, with attribution, no implication of endorsement, and a functional link back where possible.
