@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import {router} from 'expo-router';
 import {Alert,ScrollView,Text,TextInput,TouchableOpacity,View,ActivityIndicator,Switch} from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import EvidenceVideoPlayer from '../../components/EvidenceVideoPlayer';
@@ -23,7 +24,21 @@ export default function NewCaseScreen(){
   const selectedTotalBytes=assets.reduce((sum,asset)=>sum+(asset.fileSize??0),0);if(selectedTotalBytes>MAX_FILE_BYTES)return Alert.alert('حجم الأدلة كبير','الحد الإجمالي للملفات المرسلة للتحليل هو 50 ميجابايت.');
   setBusy(true);setAnalysis(null);setEvidenceNotice('');
   try{
-   const {data:auth}=await supabase.auth.getUser();if(!auth.user)throw new Error('Please sign in first.');
+   // Read the persisted session first, refresh it once if it has expired, then
+   // validate the access token with Supabase Auth before creating any database rows.
+   let {data:sessionData,error:sessionError}=await supabase.auth.getSession();
+   let session=sessionData.session;
+   if(!session){
+    const refreshed=await supabase.auth.refreshSession();
+    session=refreshed.data.session;
+    sessionError=refreshed.error;
+   }
+   if(!session?.access_token)throw new Error('AUTH_REQUIRED');
+   const {data:auth,error:authError}=await supabase.auth.getUser(session.access_token);
+   if(authError||!auth.user){
+    if(authError)throw new Error('AUTH_SESSION_INVALID: '+authError.message);
+    throw new Error('AUTH_REQUIRED');
+   }
    // Do not run a separate Gemini readiness probe here. A probe failure previously returned
    // before the case and its evidence were saved, which made the user's real upload disappear.
    // Persist the case and selected evidence first; the actual analysis request will report
@@ -83,7 +98,15 @@ export default function NewCaseScreen(){
     else setEvidenceNotice('لم يتم إرفاق ملفات. التحليل يعتمد على وصف الواقعة النصي فقط.');
     if(invokeError)Alert.alert('تم حفظ الحالة','تعذر تشغيل التحليل حالياً: '+invokeError.message);
     setTitle('');setCompetition('');setMatchDate('');setMinute('');setContext('');setDescription('');setAssets([]);
-  }catch(e){Alert.alert('تعذر حفظ الحالة',e instanceof Error?e.message:'Unknown error')}
+  }catch(e){
+   const message=e instanceof Error?e.message:'Unknown error';
+   if(message==='AUTH_REQUIRED'||message.startsWith('AUTH_SESSION_INVALID')){
+    Alert.alert('يلزم تسجيل الدخول / Sign in required','انتهت جلسة الدخول أو لم يتم العثور عليها. بيانات الحالة التي أدخلتها ما زالت ظاهرة هنا؛ افتح الحساب وسجّل الدخول ثم ارجع واضغط الحفظ مرة أخرى. / Your entered form is still on this screen. Sign in, return here, and save again.',[
+     {text:'لاحقًا / Later',style:'cancel'},
+     {text:'فتح الحساب / Open account',onPress:()=>router.push('/(tabs)/account')}
+    ]);
+   }else Alert.alert('تعذر حفظ الحالة',message);
+  }
   finally{setBusy(false)}
  };
  return <ScrollView style={{flex:1,backgroundColor:'#080D18'}} contentContainerStyle={{padding:22,paddingTop:60,paddingBottom:40,gap:18}}>
