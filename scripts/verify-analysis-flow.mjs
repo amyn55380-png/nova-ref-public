@@ -107,4 +107,18 @@ assert.ok(detail.includes('video_sampling_note_ar') && detail.includes('video_sa
 assert.ok(detail.includes('evidence_integrity') && detail.includes('missing_evidence'),
   'Case detail must expose evidence integrity and missing-evidence limitations.');
 
+
+const localRoom = fs.readFileSync('app/(tabs)/analysis.tsx', 'utf8');
+assert.doesNotMatch(localRoom, /supabase|gemini|functions\\.invoke|storage\\.from|fetch\\s*\\(/i,
+  'The local Analysis Room must not call cloud AI, Supabase, or network upload paths.');
+assert.match(localRoom, /listLocalEvidence/);
+assert.match(localRoom, /verifyLocalEvidence/);
+assert.match(localRoom, /INSUFFICIENT_EVIDENCE/);
+assert.match(localRoom, /MODEL_NOT_VALIDATED/);
+assert.match(localRoom, /state="blocked"/);
+assert.match(localRoom, /does not.*decision|لا يوجد بعد نموذج رؤية كروية/s,
+  'The Analysis Room must clearly disclose that no validated football vision model is installed.');
+const tabs = fs.readFileSync('app/(tabs)/_layout.tsx', 'utf8');
+assert.match(tabs, /name="analysis"/, 'Analysis Room must be reachable from the main tab navigation.');
+
 console.log('NOVA REF analysis-flow guardrails: PASS');
