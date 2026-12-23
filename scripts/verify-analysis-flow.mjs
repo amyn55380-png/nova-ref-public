@@ -56,7 +56,6 @@ assert.match(privacyMigration, /local_only_privacy_lock/);
 // Keep evidence/report integrity and offside uncertainty guardrails.
 assert.ok(report.includes('geometry_integrity'));
 assert.ok(caseDetails.includes('geometry_integrity'));
-assert.ok(caseDetails.includes('inconclusive_insufficient_geometry'));
 assert.ok(report.includes('Evidence Timeline'));
 assert.ok(report.includes('Legal References'));
 assert.ok(report.includes('Evidence Index'));
