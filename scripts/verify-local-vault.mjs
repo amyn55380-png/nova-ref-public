@@ -6,6 +6,9 @@ const source = fs.readFileSync(nativePath, 'utf8');
 const nrv2Path = 'modules/nova-ref-media/src/main/java/expo/modules/novarefmedia/Nrv2ChunkedFile.kt';
 const nrv2 = fs.readFileSync(nrv2Path, 'utf8');
 const nrv2Tests = fs.readFileSync('modules/nova-ref-media/src/test/java/expo/modules/novarefmedia/Nrv2ChunkedFileTest.kt', 'utf8');
+const media3Source = fs.readFileSync('modules/nova-ref-media/src/main/java/expo/modules/novarefmedia/Nrv2Media3DataSource.kt', 'utf8');
+const nativePlayer = fs.readFileSync('modules/nova-ref-media/src/main/java/expo/modules/novarefmedia/NovaRefEncryptedVideoView.kt', 'utf8');
+const playerComponent = fs.readFileSync('components/EvidenceVideoPlayer.tsx', 'utf8');
 const config = JSON.parse(fs.readFileSync('modules/nova-ref-media/expo-module.config.json', 'utf8'));
 const bridge = fs.readFileSync('src/native/local-media-vault.ts', 'utf8');
 const caseScreen = fs.readFileSync('app/(tabs)/case.tsx', 'utf8');
@@ -31,6 +34,17 @@ for (const token of ['roundTripsMultipleChunksAndSupportsRandomAccess', 'tampere
 }
 assert.ok(source.includes('formatVersion\", 1) == 2'), 'Vault must verify version 2 assets.');
 assert.ok(source.includes('$assetId.nrv2'), 'Vault must safely handle version 2 filenames.');
+for (const token of ['Nrv2Media3DataSource', 'ProgressiveMediaSource.Factory', 'Name("NovaRefEncryptedVideoView")']) {
+  assert.ok(source.includes(token), 'Native module must register encrypted playback: ' + token);
+}
+for (const token of ['decryptChunk', 'cipher', 'cachedChunk', 'cachedChunk?.fill(0)', 'RESULT_END_OF_INPUT']) {
+  assert.ok(media3Source.includes(token), 'Media3 source must authenticate and bound its memory cache: ' + token);
+}
+for (const token of ['Nrv2KeyProvider.resolveAsset', 'Nrv2Media3DataSource', 'ProgressiveMediaSource.Factory', 'releasePlayer']) {
+  assert.ok(nativePlayer.includes(token), 'Native player missing encrypted vault integration: ' + token);
+}
+assert.ok(playerComponent.includes('NovaRefEncryptedVideoView'), 'React component must use the native encrypted view.');
+assert.ok(playerComponent.includes('useVideoPlayer(uri'), 'Picker preview must remain a separate pre-import preview.');
 assert.ok(!source.includes('Log.'), 'Evidence data must not be logged.');
 assert.ok(!source.includes('http://') && !source.includes('https://'), 'Vault must not contain network endpoints.');
 console.log('NOVA REF Android local vault static safeguards: PASS');
