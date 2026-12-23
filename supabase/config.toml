@@ -1,2 +1,2 @@
 [functions.analyze-case]
-verify_jwt = false # The function validates user JWTs itself and authenticates cron workers with a private Vault token.
+verify_jwt = true # Remote media analysis is disabled; require a valid user JWT at the gateway.
