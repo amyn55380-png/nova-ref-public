@@ -57,6 +57,7 @@ jobs:
           npx expo install --check
           npx expo-doctor
           npm run typecheck
+          npm run verify:auth-flow
 
       - name: Generate clean native Android project
         run: npx expo prebuild --clean --platform android
