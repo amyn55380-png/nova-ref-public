@@ -228,13 +228,6 @@ Deno.serve(async (req: Request) => {
           ["licensed","public_domain","authorized_api"].includes(String(source.content_rights_status ?? "")) &&
           source.ingestion_status === "ready";
       });
-      const sourceSnapshot = passages.map((p:any)=>{
-        const source = Array.isArray(p.official_sources) ? p.official_sources[0] : p.official_sources;
-        return {
-          passage_id:p.id,source_id:p.source_id,law_number:p.law_number,section_ref:p.section_ref,
-          page_number:p.page_number,language:p.language,passage_text:p.passage_text,source
-        };
-      });
       // Expose official edition metadata as outbound references only. These records are
       // intentionally not treated as licensed passage text and cannot ground legal conclusions.
       const seasonText = String(caseRow.season ?? "");
@@ -253,6 +246,20 @@ Deno.serve(async (req: Request) => {
         : null;
       const requestedEdition = dateEdition ?? seasonEdition;
       const editionSelectionBasis = dateEdition ? "match_date_default_competition_adoption_unverified" : seasonEdition ? "season_fallback_provisional" : "unresolved";
+      // Only passages from the case's selected IFAB edition and supported report languages
+      // may ground this analysis. Never mix historical editions or unrelated source years.
+      const sourceSnapshot = requestedEdition ? passages
+        .filter((p:any)=>{
+          const source = Array.isArray(p.official_sources) ? p.official_sources[0] : p.official_sources;
+          return !!source && source.edition === requestedEdition && ["ar","en"].includes(String(p.language));
+        })
+        .map((p:any)=>{
+          const source = Array.isArray(p.official_sources) ? p.official_sources[0] : p.official_sources;
+          return {
+            passage_id:p.id,source_id:p.source_id,law_number:p.law_number,section_ref:p.section_ref,
+            page_number:p.page_number,language:p.language,passage_text:p.passage_text,source
+          };
+        }) : [];
       let officialReferenceLinks: Record<string,unknown>[] = [];
       if (requestedEdition) {
         const {data:sourceRows,error:sourceRowsError} = await admin.from("official_sources")
@@ -362,6 +369,7 @@ Deno.serve(async (req: Request) => {
         "Analyze the attached match video(s) and/or images. Treat different videos as separate camera views unless synchronization is clearly proven. Never invent timestamps, player identity, ball contact, offside lines, laws, sources, or referee communications.",
         "Separate directly visible evidence, user-reported context, assumptions, missing evidence, technical reasoning, and official-law reasoning.",
         "Official-law statements may only cite the supplied verified official passages. If none are supplied, state that the applicable official law text was unavailable and give only a preliminary editorial assessment.",
+        "Use only passages supplied for the selected case edition. If Arabic and English official wording differs, treat the English text as authoritative and disclose the discrepancy; do not silently merge conflicting wording.",
         "Do not claim VAR-grade frame accuracy or geometric offside measurement from ordinary footage. Explain camera angle, frame sampling, occlusion, and resolution limitations. Do not issue an official referee decision.",
         "Return valid JSON with keys summary_ar, summary_en, technical_analysis_ar, technical_analysis_en, geometry_analysis_ar, geometry_analysis_en, offside_analysis_ar, offside_analysis_en, legal_analysis_ar, legal_analysis_en, correct_restart_ar, correct_restart_en, key_moment_timestamp, camera_limitations_ar, camera_limitations_en, uncertainty_ar, uncertainty_en, applicable_law_ar, applicable_law_en, video_observations (array of file_name,timestamp,observation,visibility), image_observations (array), facts_assumed (array), missing_evidence (array), reasoning_ar (array), reasoning_en (array), outcome_ar, outcome_en, confidence (low|medium|high), citations (array of passage_id,law_number,section_ref,page_number), disclaimer_ar, disclaimer_en.",
         "For geometry and offside, state only what the actual footage supports. If the camera angle, frame rate, calibration, or visibility cannot support a defensible measurement, explicitly say measurement is unavailable; never invent coordinates, lines, distances, or frame-accurate timestamps.",
