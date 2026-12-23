@@ -39,6 +39,40 @@ export default function NewCaseScreen(){
   if(!draftReady)return;
   AsyncStorage.setItem(DRAFT_KEY,JSON.stringify({title,season,matchDate,incidentType,competition,minute,context,description})).catch(()=>{});
  },[draftReady,title,season,matchDate,incidentType,competition,minute,context,description]);
+ useEffect(()=>{
+  let active=true;
+  const restoreEvidence=async()=>{
+   if(Platform.OS!=='android')return;
+   try{
+    const raw=await AsyncStorage.getItem('nova-ref:local-case-draft:v3');
+    if(!raw||!active)return;
+    const draft=JSON.parse(raw);
+    if(typeof draft.caseId!=='string'||!draft.caseId.trim())return;
+    const assets=await localMediaVault.listAssets(draft.caseId);
+    const verified:LocalEvidenceAsset[]=[];
+    let rejected=0;
+    for(const asset of assets){
+     if(!active)return;
+     try{
+      const integrity=await localMediaVault.verifyAsset(asset.id);
+      if(integrity.verified&&integrity.verifiedBytes===asset.sizeBytes&&integrity.sha256===asset.sha256)verified.push(asset);
+      else rejected++;
+     }catch{rejected++;}
+    }
+    if(!active)return;
+    setStoredAssets(verified);
+    if(verified.length||rejected){
+     setEvidenceNotice(rejected
+      ?'استعدنا '+verified.length+' دليلًا سليمًا، وتعذر التحقق من '+rejected+' دليل. لم نحذف أي ملف. / Restored '+verified.length+' verified item(s); '+rejected+' could not be verified. No files were deleted.'
+      :'تمت استعادة '+verified.length+' دليلًا من المخزن المحلي والتحقق من سلامتها بعد إعادة فتح التطبيق. / Restored '+verified.length+' local evidence item(s) and verified their integrity after app restart.');
+    }
+   }catch{
+    if(active)setEvidenceNotice('تعذرت استعادة قائمة الأدلة المحلية. لم نحذف أي ملف أو نعدّل المخزن. / Local evidence recovery failed. No files were deleted or modified.');
+   }
+  };
+  restoreEvidence();
+  return()=>{active=false};
+ },[]);
  const field=(label:string,value:string,set:(v:string)=>void,multiline=false,keyboardType:'default'|'numeric'='default')=><View style={{gap:7}}><Text style={{color:'#DCE6F4',fontWeight:'700'}}>{label}</Text><TextInput value={value} onChangeText={set} keyboardType={keyboardType} multiline={multiline} textAlignVertical={multiline?'top':'center'} placeholderTextColor="#71819A" style={{backgroundColor:'#111B2B',borderColor:'#293A52',borderWidth:1,borderRadius:12,color:'white',padding:13,minHeight:multiline?125:48}}/></View>;
  const chooseEvidence=async()=>{const permission=await ImagePicker.requestMediaLibraryPermissionsAsync();if(!permission.granted){Alert.alert('إذن مطلوب','اسمح بالوصول إلى الفيديوهات التي تختارها لإرفاق أدلة الحالة.');return;}const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:['videos'],allowsMultipleSelection:true,selectionLimit:4,quality:1});if(!result.canceled){setAssets(result.assets);setEvidenceNotice('تم اختيار الفيديوهات. عند حفظ الحالة ستُنسخ إلى مخزن التطبيق الخاص وتُشفّر محليًا قبل تأكيد الحفظ. / Videos selected. Saving the case will copy them into app-private storage and encrypt them locally.')}};
  const submit=async()=>{
@@ -125,6 +159,14 @@ export default function NewCaseScreen(){
     <Text style={{color:'#F2C879',fontSize:11,lineHeight:18}}>تظهر الفيديوهات المختارة للمعاينة قبل الحفظ. بعد الحفظ سيحتفظ التطبيق بنسخة مشفرة داخل مساحة التطبيق الخاصة. لا تتوفر حتى الآن مراجعة إطارًا بإطار أو استخراج PTS أو تحليل الرؤية.</Text>
    </View>}
   </View>
+  {storedAssets.length>0&&<View style={{backgroundColor:'#10221F',borderColor:'#367B6D',borderWidth:1,borderRadius:14,padding:14,gap:9}}>
+   <Text style={{color:'#70D6C5',fontWeight:'900'}}>الأدلة المستعادة والمتحقق منها / RESTORED VERIFIED EVIDENCE</Text>
+   {storedAssets.map((asset)=><View key={asset.id} style={{gap:3}}>
+    <Text style={{color:'#FFFFFF',fontSize:12,fontWeight:'700'}}>ID: {asset.id}</Text>
+    <Text style={{color:'#AAB8CC',fontSize:11}}>الحجم: {formatBytes(asset.sizeBytes)} · SHA-256: {asset.sha256.slice(0,16)}…</Text>
+   </View>)}
+   <Text style={{color:'#AAB8CC',fontSize:11}}>تم التحقق من أصالة AES-GCM وبصمة SHA-256. تشغيل الفيديو المشفّر لم يُنفذ بعد. / AES-GCM authenticity and SHA-256 verified. Encrypted playback is not implemented yet.</Text>
+  </View>}
   <View style={{backgroundColor:'#2B2418',borderColor:'#8A6A32',borderWidth:1,borderRadius:12,padding:13,gap:7}}><Text style={{color:'#F2C879',fontWeight:'800'}}>وضع الخصوصية المحلي / Local-only privacy mode</Text><Text style={{color:'#F3E8D2',fontSize:12,lineHeight:19}}>لا يوجد مسار لإرسال الوسائط إلى خادم. عند الحفظ تُخزّن الفيديوهات في مساحة التطبيق الخاصة بتشفير AES-256-GCM ومفتاح Android Keystore. لا يزال فك التشفير واستخراج الإطارات ومحرك الرؤية قيد التنفيذ. / No media upload path is provided. On save, videos are stored in app-private storage using AES-256-GCM and an Android Keystore key. Decryption, frame extraction and the vision engine remain pending.</Text></View>\n
   <TouchableOpacity onPress={submit} disabled={busy} style={{backgroundColor:'#70D6C5',padding:16,borderRadius:13,alignItems:'center'}}>{busy?<ActivityIndicator color="#08111D"/>:<Text style={{color:'#08111D',fontWeight:'900'}}>حفظ المسودة محليًا / Save local draft</Text>}</TouchableOpacity>
   {!!evidenceNotice&&<Text style={{color:'#F2C879',lineHeight:21}}>{evidenceNotice}</Text>}
