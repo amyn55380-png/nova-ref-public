@@ -50,6 +50,12 @@ assert.ok(analysis.includes('const MODEL_DEFAULT = "gemini-3.8-flash"') && analy
 
 assert.ok(analysis.includes('consent_to_google_gemini !== true'), 'The function must require explicit provider consent.');
 assert.ok(analysis.includes('official_sources.is_active'), 'Only active source records may be considered.');
+assert.ok(analysis.includes('source.edition === requestedEdition') && analysis.includes('["ar","en"].includes(String(p.language))'),
+  'Legal passages must be restricted to the case-selected IFAB edition and Arabic/English language records.');
+assert.ok(analysis.includes('const sourceSnapshot = requestedEdition ? passages') && analysis.includes(': [];'),
+  'Cases without a resolvable law edition must not receive cross-edition legal passages.');
+assert.ok(analysis.includes('treat the English text as authoritative'),
+  'The legal analysis prompt must preserve IFAB English-authoritative wording rules.');
 assert.ok(analysis.includes('content_rights_status') && analysis.includes('ingestion_status === "ready"'),
   'Unlicensed or non-ready legal sources must be excluded.');
 assert.ok(analysis.includes('verifiedPassages.get(citation.passage_id)'),
