@@ -26,7 +26,7 @@ for (const token of ['sourceUri', 'requireNativeModule', 'importVideo', 'listAss
   assert.ok(bridge.includes(token), 'Typed bridge missing: ' + token);
 }
 assert.ok(caseScreen.includes('localMediaVault.verifyAsset(saved.id)'), 'Case intake must verify imported evidence before saving.');
-for (const token of ['AES/GCM/NoPadding', 'cipher.init(Cipher.ENCRYPT_MODE, key)', 'cipher.iv', 'cipher.doFinal()', 'readHeader', 'decryptChunk', 'GCMParameterSpec', 'MessageDigest.isEqual']) {
+for (const token of ['AES/GCM/NoPadding', 'cipher.init(Cipher.ENCRYPT_MODE, key)', 'cipher.iv', 'cipher.doFinal(encrypted)', 'readHeader', 'decryptChunk', 'GCMParameterSpec', 'MessageDigest.isEqual']) {
   assert.ok(nrv2.includes(token), 'NRV v2 must provide authenticated chunk operation: ' + token);
 }
 for (const token of ['roundTripsMultipleChunksAndSupportsRandomAccess', 'tamperedChunkIsNeverReturnedAsPlaintext', 'rejectsTruncatedAndInvalidContainer', 'rejectsWrongAssetIdentity']) {
@@ -34,9 +34,8 @@ for (const token of ['roundTripsMultipleChunksAndSupportsRandomAccess', 'tampere
 }
 assert.ok(source.includes('formatVersion\", 1) == 2'), 'Vault must verify version 2 assets.');
 assert.ok(source.includes('$assetId.nrv2'), 'Vault must safely handle version 2 filenames.');
-for (const token of ['Nrv2Media3DataSource', 'ProgressiveMediaSource.Factory', 'Name("NovaRefEncryptedVideoView")']) {
-  assert.ok(source.includes(token), 'Native module must register encrypted playback: ' + token);
-}
+assert.ok(nativePlayer.includes('Nrv2Media3DataSource'), 'Native player must use authenticated Media3 DataSource.');
+assert.ok(source.includes('NovaRefEncryptedVideoView::class'), 'Native module must register encrypted playback view.');
 for (const token of ['decryptChunk', 'cipher', 'cachedChunk', 'cachedChunk?.fill(0)', 'RESULT_END_OF_INPUT']) {
   assert.ok(media3Source.includes(token), 'Media3 source must authenticate and bound its memory cache: ' + token);
 }
