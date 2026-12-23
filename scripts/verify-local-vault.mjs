@@ -36,7 +36,7 @@ assert.ok(source.includes('formatVersion\", 1) == 2'), 'Vault must verify versio
 assert.ok(source.includes('$assetId.nrv2'), 'Vault must safely handle version 2 filenames.');
 assert.ok(nativePlayer.includes('Nrv2Media3DataSource'), 'Native player must use authenticated Media3 DataSource.');
 assert.ok(source.includes('NovaRefEncryptedVideoView::class'), 'Native module must register encrypted playback view.');
-for (const token of ['decryptChunk', 'cipher', 'cachedChunk', 'cachedChunk?.fill(0)', 'RESULT_END_OF_INPUT']) {
+for (const token of ['Nrv2ChunkedFile.decryptChunk', 'cachedChunk', 'cachedChunk?.fill(0)', 'RESULT_END_OF_INPUT']) {
   assert.ok(media3Source.includes(token), 'Media3 source must authenticate and bound its memory cache: ' + token);
 }
 for (const token of ['Nrv2KeyProvider.resolveAsset', 'Nrv2Media3DataSource', 'ProgressiveMediaSource.Factory', 'releasePlayer']) {
