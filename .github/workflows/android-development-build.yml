@@ -48,6 +48,15 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;27.1.12297006"
 
+      - name: Capture source before dependency installation
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "PRE_INSTALL_HEAD=$(git rev-parse HEAD)"
+          sha256sum 'app/(tabs)/index.tsx'
+          sed -n '6p' 'app/(tabs)/index.tsx'
+          node -p "require('./package-lock.json').packages?.['node_modules/typescript']?.version || 'missing lock entry'"
+
       - name: Install project dependencies
         run: npm install
 
@@ -65,6 +74,12 @@ jobs:
           sed -n '6p' 'app/(tabs)/index.tsx'
           echo "LINE_6_CODEPOINTS:"
           node -e "const fs=require('fs');const s=fs.readFileSync('app/(tabs)/index.tsx','utf8').split(/\\r?\\n/)[5]||'';console.log([...s].map((c,i)=>i+1+':U+'+c.codePointAt(0).toString(16).toUpperCase().padStart(4,'0')).join(' '))"
+          echo "POST_INSTALL_SOURCE_SHA256:"
+          sha256sum 'app/(tabs)/index.tsx'
+          echo "TYPESCRIPT_DEPENDENCY:"
+          npm ls typescript --depth=0 || true
+          node -p "require.resolve('typescript')"
+          git status --short
           npm run typecheck
           npm run verify:auth-flow
 
