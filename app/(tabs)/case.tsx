@@ -9,7 +9,7 @@ import {saveLocalEvidence} from '@/lib/localEvidence';
 
 type Analysis={video_analysis_status?:string;video_filenames?:string[];video_observations?:{file_name?:string;timestamp:string;observation:string;visibility:string}[];image_analysis_status?:string;image_filenames?:string[];image_observations?:{file_name:string;observation:string;visibility:string}[];evidence_integrity?:{file_name:string;sha256:string;algorithm:string;scope:string}[];analysis_mode?:'official_grounded'|'editorial_preliminary';official_law_status?:string;summary:string;applicable_law:string;facts_assumed:string[];missing_evidence:string[];reasoning:string[];outcome:string;confidence:string;citations:{source_title:string;source_url:string;pinpoint:string;passage_hash:string}[];disclaimer:string};
 const MAX_FILE_BYTES=50*1024*1024;
-const allowedMime=['video/mp4','video/quicktime','image/jpeg','image/png','image/webp'];
+
 function guessMime(name:string){const ext=name.toLowerCase().split('.').pop();return ext==='mp4'?'video/mp4':ext==='mov'?'video/quicktime':ext==='jpg'||ext==='jpeg'?'image/jpeg':ext==='png'?'image/png':ext==='webp'?'image/webp':''}
 function formatDuration(milliseconds?:number|null){if(milliseconds==null||!Number.isFinite(milliseconds)||milliseconds<0)return 'غير متاح / N/A';const total=Math.floor(milliseconds/1000);return Math.floor(total/60)+':'+String(total%60).padStart(2,'0')}
 function formatBytes(bytes?:number|null){if(bytes==null||!Number.isFinite(bytes)||bytes<0)return 'غير متاح / N/A';return bytes>=1024*1024?(bytes/1024/1024).toFixed(1)+' MB':(bytes/1024).toFixed(0)+' KB'}
@@ -49,7 +49,7 @@ export default function NewCaseScreen(){
   if(!title.trim()||description.trim().length<30||!season.trim())return Alert.alert('بيانات ناقصة','أدخل عنوان الحالة والموسم ووصفاً لا يقل عن 30 حرفاً.');
   const validIncidentTypes=['penalty','handball','offside','red_card','foul','goal_review','var','misconduct','other'];if(!validIncidentTypes.includes(incidentType))return Alert.alert('نوع الواقعة غير صحيح','اختر نوعاً من الأنواع المتاحة.');
   if(minute&&(!Number.isInteger(Number(minute))||Number(minute)<0||Number(minute)>150))return Alert.alert('الدقيقة غير صحيحة','أدخل دقيقة من 0 إلى 150.');if(matchDate){const d=new Date(matchDate+'T00:00:00Z');if(!/^\d{4}-\d{2}-\d{2}$/.test(matchDate)||Number.isNaN(d.getTime())||d.toISOString().slice(0,10)!==matchDate)return Alert.alert('تاريخ المباراة غير صحيح','أدخل التاريخ بصيغة YYYY-MM-DD مثل 2024-03-08.');}
-  const selectedTotalBytes=assets.reduce((sum,asset)=>sum+(asset.fileSize??0),0);if(selectedTotalBytes>MAX_FILE_BYTES)return Alert.alert('حجم الأدلة كبير','الحد الإجمالي للملفات المرسلة للتحليل هو 50 ميجابايت.');
+  const selectedTotalBytes=assets.reduce((sum,asset)=>sum+(asset.fileSize??0),0);if(selectedTotalBytes>MAX_FILE_BYTES)return Alert.alert('حجم الأدلة كبير','الحد الإجمالي للأدلة المحلية هو 50 ميجابايت.');
   setBusy(true);setAnalysis(null);setEvidenceNotice('');
   try{
    // Read the persisted session first, refresh it once if it has expired, then
@@ -67,10 +67,8 @@ export default function NewCaseScreen(){
     if(authError)throw new Error('AUTH_SESSION_INVALID: '+authError.message);
     throw new Error('AUTH_REQUIRED');
    }
-   // Do not run a separate Gemini readiness probe here. A probe failure previously returned
-   // before the case and its evidence were saved, which made the user's real upload disappear.
-   // Persist the case and selected evidence first; the actual analysis request will report
-   // provider errors against a durable case that can be retried from its detail screen.
+   // Persist only case metadata in Supabase. All selected media is copied to app-private
+   // device storage below; this screen intentionally has no remote evidence or AI call path.
    const {data:caseRow,error:caseError}=await supabase.from('referee_cases').insert({title:title.trim(),season:season.trim(),incident_type:incidentType,competition:competition.trim()||null,minute:minute?Number(minute):null,match_date:matchDate||null,match_context:context.trim()||null,incident_description:description.trim(),user_id:auth.user.id,created_by:auth.user.id,ai_processing_consent_at:null,ai_processing_consent_version:null}).select('id').single();
    if(caseError)throw caseError;
    let localSaved=0;
@@ -104,7 +102,7 @@ export default function NewCaseScreen(){
  return <ScrollView style={{flex:1,backgroundColor:'#080D18'}} contentContainerStyle={{padding:22,paddingTop:60,paddingBottom:40,gap:18}}>
   <Text style={{color:'#70D6C5',fontSize:13,letterSpacing:2,fontWeight:'800'}}>CASE INTAKE</Text>
   <Text style={{color:'white',fontSize:27,fontWeight:'900'}}>تسجيل حالة تحكيمية</Text>
-  <Text style={{color:'#AAB8CC'}}>أدخل الوقائع كما حدثت، وافصل بين المشاهدة والاستنتاج.</Text>
+  <Text style={{color:'#AAB8CC'}}>أدخل الوقائع كما حدثت، وافصل بين المشاهدة والاستنتاج. تُزامَن بيانات الحالة النصية فقط مع حسابك؛ تبقى ملفات الفيديو والصور على الهاتف.</Text>
   <Text style={{color:'#70D6C5',fontSize:11}}>{draftReady?'تُحفظ بيانات النموذج تلقائيًا كمسودة على هذا الهاتف. / Form fields are auto-saved locally.':'جارٍ استعادة المسودة / Restoring draft…'}</Text>
   {field('عنوان الحالة / Case title',title,setTitle)}
   {field('الموسم / Season',season,setSeason)}
