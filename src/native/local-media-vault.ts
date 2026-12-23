@@ -25,7 +25,7 @@ type NativeVault = {
     assetId: string; verified: boolean; verifiedBytes: number;
     sha256: string; integrity: "valid" | "mismatch";
   }>;
-  createCase(caseId: string, title: string, incidentType: string, createdAt: number): Promise<LocalCaseRecord>;
+  createCase(caseId: string, title: string, incidentType: string, createdAt: number): Promise<{ caseId: string; title: string; incidentType: string; createdAt: number; ledgerSequence: number }>;
   appendLedgerEvent(caseId: string, eventType: string, payloadJson: string): Promise<{
     sequence: number; eventHash: string; timestamp: number;
   }>;
