@@ -37,7 +37,10 @@ assert.ok(intake.includes('AsyncStorage.setItem'),
   'Case metadata draft must be stored locally.');
 
 const details = fs.readFileSync('app/case/[id].tsx', 'utf8');
-assert.ok(details.includes('لم تُحذف البيانات القديمة من الخادم'),
+assert.ok(details.includes('localMediaVault.listLedgerEvents') && details.includes('localMediaVault.verifyLedger'),
+  'Case details must read only the authenticated local evidence ledger.');
+const reports = fs.readFileSync('app/(tabs)/report.tsx', 'utf8');
+assert.ok(reports.includes('لم تُحذف البيانات القديمة') || reports.includes('Legacy data has not been deleted'),
   'Legacy cloud data must be disclosed as retained but inaccessible from the app.');
 
 const geometry = fs.readFileSync('src/vision/geometry-gate.ts', 'utf8');
