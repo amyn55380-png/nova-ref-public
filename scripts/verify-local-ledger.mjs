@@ -11,7 +11,7 @@ const details=fs.readFileSync('app/case/[id].tsx','utf8');
 for(const token of [
   'LEDGER_KEY_ALIAS','AndroidKeyStore','HmacSHA256','setDigests(KeyProperties.DIGEST_SHA256)',
   'verifyLedgerInternal','MessageDigest.isEqual','writeLedgerAtomically','renameTo(ledgerFile())',
-  'previousHash','eventHash','getOrCreateLedgerKey','Ledger key is unavailable',
+  'previousHash','eventHash','signingField','toByteArray(Charsets.UTF_8).size','getOrCreateLedgerKey','Ledger key is unavailable',
   'Evidence ledger integrity check failed','@Synchronized','MAX_ASSET_BYTES',
   'Ledger event payload is too large','safe event limit','safe storage limit',
   'CASE_CREATED','CASE_METADATA_SAVED','EVIDENCE_IMPORTED','listCases','listLedgerEvents'
