@@ -31,3 +31,12 @@ with check (
 ```
 
 Restoring these policies re-enables cloud uploads and therefore must not be done while local-only media privacy is required.
+
+The scheduled worker is also paused. Do not reactivate it until the previous `analyze-case` implementation and its matching `verify_jwt` configuration have been deliberately restored and reviewed:
+
+\`\`\`sql
+select cron.alter_job(
+  job_id := (select jobid from cron.job where jobname = 'nova-ref-analysis-worker'),
+  active := true
+);
+\`\`\`
