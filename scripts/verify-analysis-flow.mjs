@@ -8,15 +8,15 @@ const clientEvidenceScreens = [
   'app/(tabs)/truth-room.tsx',
 ];
 const forbiddenClientPatterns = [
-  /supabase\\.storage/,
-  /functions\\.invoke\\s*\\(/,
-  /createSignedUrl\\s*\\(/,
+  /supabase\.storage/,
+  /functions\.invoke\s*\(/,
+  /createSignedUrl\s*\(/,
   /case-evidence/,
   /case_analyses/,
   /case_evidence/,
   /analysis_runs/,
-  /fetch\\s*\\(\\s*asset\\.uri/,
-  /generativelanguage\\.googleapis\\.com/,
+  /fetch\s*\(\s*asset\.uri/,
+  /generativelanguage\.googleapis\.com/,
   /gemini/i,
 ];
 
