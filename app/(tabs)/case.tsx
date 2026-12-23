@@ -15,7 +15,7 @@ function formatDuration(milliseconds?:number|null){if(milliseconds==null||!Numbe
 function formatBytes(bytes?:number|null){if(bytes==null||!Number.isFinite(bytes)||bytes<0)return 'غير متاح / N/A';return bytes>=1024*1024?(bytes/1024/1024).toFixed(1)+' MB':(bytes/1024).toFixed(0)+' KB'}
 export default function NewCaseScreen(){
  const [title,setTitle]=useState(''),[season,setSeason]=useState('2026/27'),[matchDate,setMatchDate]=useState(''),[incidentType,setIncidentType]=useState('other'),[competition,setCompetition]=useState(''),[minute,setMinute]=useState(''),[context,setContext]=useState(''),[description,setDescription]=useState('');
- const [assets,setAssets]=useState<ImagePicker.ImagePickerAsset[]>([]),[busy,setBusy]=useState(false),[analysis,setAnalysis]=useState<Analysis|null>(null),[evidenceNotice,setEvidenceNotice]=useState(''),[draftReady,setDraftReady]=useState(false);
+ const [assets,setAssets]=useState<ImagePicker.ImagePickerAsset[]>([]),[savedCaseId,setSavedCaseId]=useState<string|null>(null),[busy,setBusy]=useState(false),[analysis,setAnalysis]=useState<Analysis|null>(null),[evidenceNotice,setEvidenceNotice]=useState(''),[draftReady,setDraftReady]=useState(false);
  const DRAFT_KEY='nova-ref:new-case-draft:v1';
  useEffect(()=>{
   let active=true;
@@ -71,6 +71,7 @@ export default function NewCaseScreen(){
    // device storage below; this screen intentionally has no remote evidence or AI call path.
    const {data:caseRow,error:caseError}=await supabase.from('referee_cases').insert({title:title.trim(),season:season.trim(),incident_type:incidentType,competition:competition.trim()||null,minute:minute?Number(minute):null,match_date:matchDate||null,match_context:context.trim()||null,incident_description:description.trim(),user_id:auth.user.id,created_by:auth.user.id,ai_processing_consent_at:null,ai_processing_consent_version:null}).select('id').single();
    if(caseError)throw caseError;
+   setSavedCaseId(caseRow.id);
    let localSaved=0;
    if(assets.length){
     try{
@@ -154,7 +155,7 @@ export default function NewCaseScreen(){
   </View>
   
   <TouchableOpacity onPress={submit} disabled={busy} style={{backgroundColor:'#70D6C5',padding:16,borderRadius:13,alignItems:'center'}}>{busy?<ActivityIndicator color="#08111D"/>:<Text style={{color:'#08111D',fontWeight:'900'}}>حفظ الحالة والأدلة محلياً / Save case & local evidence</Text>}</TouchableOpacity>
-  {!!evidenceNotice&&<Text style={{color:'#F2C879',lineHeight:21}}>{evidenceNotice}</Text>}
+  {!!evidenceNotice&&<Text style={{color:'#F2C879',lineHeight:21}}>{evidenceNotice}</Text>}{!!savedCaseId&&<TouchableOpacity onPress={()=>router.push({pathname:'/case/[id]',params:{id:savedCaseId}})} style={{borderWidth:1,borderColor:'#70D6C5',padding:13,borderRadius:10,alignItems:'center'}}><Text style={{color:'#70D6C5',fontWeight:'800'}}>فتح ملف الحالة المحفوظة / Open saved case</Text></TouchableOpacity>}
   {analysis&&<View style={{backgroundColor:'#111B2B',borderColor:'#31445F',borderWidth:1,borderRadius:16,padding:16,gap:11}}>
    <Text style={{color:'#70D6C5',fontWeight:'900',fontSize:17}}>نتيجة التحليل الاستشاري / Advisory analysis</Text>
    <Text style={{color:analysis.analysis_mode==='editorial_preliminary'?'#F2C879':'#70D6C5',fontWeight:'800'}}>{analysis.analysis_mode==='editorial_preliminary'?'تحليل تحريري أولي — ليس مرجعاً قانونياً رسمياً / Preliminary editorial analysis — not official law':'تحليل بمقاطع قانونية رسمية موثقة / Verified official-law analysis'}</Text>
