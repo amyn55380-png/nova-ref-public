@@ -224,7 +224,8 @@ class NovaRefMediaModule : Module() {
       if (item.optString("id") == assetId) {
         found = true
         val name = item.getString("fileName")
-        require(name == "$assetId.nrv") { "Invalid evidence file reference" }
+        val expectedName = if (item.optInt("formatVersion", 1) == 2) "$assetId.nrv2" else "$assetId.nrv"
+        require(name == expectedName) { "Invalid evidence file reference" }
         val file = File(vaultDir(), name)
         if (file.exists() && !file.delete()) throw IllegalStateException("Could not delete encrypted evidence")
       } else kept.put(item)
