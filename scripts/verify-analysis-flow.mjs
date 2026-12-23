@@ -7,30 +7,17 @@ const report = fs.readFileSync('app/(tabs)/report.tsx', 'utf8');
 const detail = fs.readFileSync('app/case/[id].tsx', 'utf8');
 
 const caseInsert = intake.indexOf(".from('referee_cases').insert");
-const evidenceUpload = intake.indexOf(".storage.from('case-evidence').upload");
-const analysisInvoke = intake.indexOf("functions.invoke('analyze-case'");
-assert.ok(caseInsert >= 0 && evidenceUpload > caseInsert && analysisInvoke > evidenceUpload,
-  'A case and its evidence must be persisted before the analysis provider is invoked.');
-assert.equal((intake.match(/probe_only/g) ?? []).length, 0,
-  'The mobile intake flow must not run a Gemini probe that can discard the case before persistence.');
-assert.ok(intake.includes("if(consentToAI&&assets.length>0&&!uploadProblems.length)"),
-  'External AI processing must require explicit consent, at least one selected evidence file, and successful evidence uploads.');
-assert.ok(intake.includes('const blob=await response.blob();const size=blob.size;'),
-  'The mobile upload limit and evidence metadata must use the actual blob byte size, not only picker-reported metadata.');
-assert.ok(intake.includes("else if(!assets.length)setEvidenceNotice("),
-  'A case without media must be saved without queueing an AI job that the backend cannot process.');
-const evidencePreflight = analysis.indexOf('const {data:preflightEvidence,error:preflightEvidenceError}');
-const enqueueRun = analysis.indexOf('.insert({case_id:caseId,user_id:userId,status:"queued"');
-assert.ok(evidencePreflight >= 0 && enqueueRun > evidencePreflight,
-  'The backend must verify evidence exists and is valid before creating a durable analysis job.');
-assert.ok(analysis.includes('No uploaded image or video evidence is attached to this case'),
-  'The backend must reject empty-evidence analysis requests before queueing.');
-assert.ok(detail.includes("if(!evidence.length){setRetryMessage("),
-  'Case-detail retry must be blocked when the case has no attached evidence.');
-assert.ok(detail.includes('grantConsentAndAnalyze') && detail.includes('I consent and start analysis'),
-  'A case saved without external-AI consent must offer a clear, separate consent action before analysis.');
-assert.ok(detail.includes('disabled={retryBusy||consentBusy}'),
-  'Consent submission and retry must not be started concurrently from the case detail screen.');
+assert.ok(caseInsert >= 0, 'Case metadata must remain persisted.');
+assert.ok(intake.includes('saveLocalEvidence(caseRow.id,assets)'), 'Selected evidence must be copied into persistent on-device storage.');
+assert.ok(!intake.includes(".storage.from('case-evidence').upload"), 'The mobile intake flow must never upload evidence bytes to Supabase Storage.');
+assert.ok(!intake.includes("functions.invoke('analyze-case'"), 'The mobile intake flow must never send evidence for remote analysis.');
+assert.ok(!intake.includes('consentToAI') && !intake.includes('google-gemini-evidence'), 'The mobile intake flow must not offer consent that enables remote media transfer.');
+const localEvidence = fs.readFileSync('src/lib/localEvidence.ts', 'utf8');
+assert.ok(localEvidence.includes('FileSystem.documentDirectory') && localEvidence.includes('FileSystem.copyAsync'), 'Evidence must be copied to persistent app-private device storage.');
+assert.ok(localEvidence.includes('AsyncStorage.setItem(MANIFEST_KEY'), 'Local evidence references must survive app restarts.');
+assert.ok(!/fetch\\s*\\(|storage\\.from|functions\\.invoke|generativelanguage\\.googleapis\\.com/.test(localEvidence), 'The local evidence module must not contain network or cloud-storage calls.');
+assert.ok(detail.includes('listLocalEvidence') && !detail.includes("storage.from('case-evidence')"), 'Case details must read evidence only from the local manifest.');
+assert.ok(report.includes('listLocalEvidence') && !report.includes("from('case_evidence')"), 'Reports must use the local evidence manifest rather than remote media metadata.');
 const account = fs.readFileSync('app/(tabs)/account.tsx', 'utf8');
 assert.ok(account.includes('handleAgeConfirmationChange') && account.includes('age_confirmed_18_plus:false') && account.includes('professional_use_confirmed:false'),
   'Turning off the adult/professional attestation must persist its revocation to the authenticated account.');
