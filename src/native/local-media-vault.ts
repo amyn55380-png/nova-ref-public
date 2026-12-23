@@ -13,6 +13,10 @@ type NativeVault = {
   }>;
   listAssets(caseId: string): Promise<LocalEvidenceAsset[]>;
   deleteAsset(assetId: string): Promise<boolean>;
+  verifyAsset(assetId: string): Promise<{
+    assetId: string; verified: boolean; verifiedBytes: number;
+    sha256: string; integrity: "valid" | "mismatch";
+  }>;
   getVaultStatus(): Promise<{
     storage: 'app-private'; encryption: 'AES-256-GCM';
     keyProtection: 'Android Keystore'; networkTransfer: 'never'; ready: boolean;
@@ -32,5 +36,6 @@ export const localMediaVault = {
   },
   listAssets(caseId = '') { return nativeVault().listAssets(caseId); },
   deleteAsset(assetId: string) { return nativeVault().deleteAsset(assetId); },
+  verifyAsset(assetId: string) { return nativeVault().verifyAsset(assetId); },
   getStatus() { return nativeVault().getVaultStatus(); },
 };
