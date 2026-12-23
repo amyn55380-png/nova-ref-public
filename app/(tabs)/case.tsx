@@ -56,6 +56,10 @@ export default function NewCaseScreen(){
     const mime=asset.mimeType||guessMime(asset.fileName||asset.uri);
     if(!mime.startsWith('video/'))throw new Error('Only video evidence is supported by the encrypted Android vault in this stage.');
     const saved=await localMediaVault.importVideo(asset.uri,caseId);
+    const integrity=await localMediaVault.verifyAsset(saved.id);
+    if(!integrity.verified||integrity.verifiedBytes!==saved.sizeBytes||integrity.sha256!==saved.sha256){
+     throw new Error("Local evidence integrity verification failed; the case was not saved.");
+    }
     imported.push({...saved,importedAt:Date.now()});
    }
    const draft={version:3,privacyMode:'local_only',caseId,title:title.trim(),season:season.trim(),incidentType,competition:competition.trim(),minute:minute?Number(minute):null,matchDate:matchDate||null,context:context.trim(),description:description.trim(),evidence:imported,savedAt:new Date().toISOString(),analysisStatus:'not_started_local_engine_pending'};
