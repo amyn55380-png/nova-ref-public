@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 
 const nativePath = 'modules/nova-ref-media/src/main/java/expo/modules/novarefmedia/NovaRefMediaModule.kt';
 const source = fs.readFileSync(nativePath, 'utf8');
+const nrv2Path = 'modules/nova-ref-media/src/main/java/expo/modules/novarefmedia/Nrv2ChunkedFile.kt';
+const nrv2 = fs.readFileSync(nrv2Path, 'utf8');
+const nrv2Tests = fs.readFileSync('modules/nova-ref-media/src/test/java/expo/modules/novarefmedia/Nrv2ChunkedFileTest.kt', 'utf8');
 const config = JSON.parse(fs.readFileSync('modules/nova-ref-media/expo-module.config.json', 'utf8'));
 const bridge = fs.readFileSync('src/native/local-media-vault.ts', 'utf8');
 const caseScreen = fs.readFileSync('app/(tabs)/case.tsx', 'utf8');
@@ -20,6 +23,14 @@ for (const token of ['sourceUri', 'requireNativeModule', 'importVideo', 'listAss
   assert.ok(bridge.includes(token), 'Typed bridge missing: ' + token);
 }
 assert.ok(caseScreen.includes('localMediaVault.verifyAsset(saved.id)'), 'Case intake must verify imported evidence before saving.');
+for (const token of ['AES/GCM/NoPadding', 'cipher.init(Cipher.ENCRYPT_MODE, key)', 'cipher.iv', 'cipher.doFinal()', 'readHeader', 'decryptChunk', 'GCMParameterSpec', 'MessageDigest.isEqual']) {
+  assert.ok(nrv2.includes(token), 'NRV v2 must provide authenticated chunk operation: ' + token);
+}
+for (const token of ['roundTripsMultipleChunksAndSupportsRandomAccess', 'tamperedChunkIsNeverReturnedAsPlaintext', 'rejectsTruncatedAndInvalidContainer', 'rejectsWrongAssetIdentity']) {
+  assert.ok(nrv2Tests.includes(token), 'NRV v2 test missing: ' + token);
+}
+assert.ok(source.includes('formatVersion\", 1) == 2'), 'Vault must verify version 2 assets.');
+assert.ok(source.includes('$assetId.nrv2'), 'Vault must safely handle version 2 filenames.');
 assert.ok(!source.includes('Log.'), 'Evidence data must not be logged.');
 assert.ok(!source.includes('http://') && !source.includes('https://'), 'Vault must not contain network endpoints.');
 console.log('NOVA REF Android local vault static safeguards: PASS');
