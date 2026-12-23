@@ -8,24 +8,24 @@ const report = fs.readFileSync('app/(tabs)/report.tsx', 'utf8');
 const detail = fs.readFileSync('app/case/[id].tsx', 'utf8');
 
 // V5 evidence intake is intentionally local-only. Do not reintroduce the former cloud upload flow.
-assert.doesNotMatch(intake, /import\\s+.*supabase/i,
+assert.doesNotMatch(intake, /import\s+.*supabase/i,
   'The V5 evidence intake must not import Supabase.');
-assert.doesNotMatch(intake, /functions\\.invoke|storage\\.from|fetch\\s*\\(/i,
+assert.doesNotMatch(intake, /functions\.invoke|storage\.from|fetch\s*\(/i,
   'The V5 evidence intake must not upload evidence or call a remote AI provider.');
-assert.match(intake, /mediaTypes:\\s*\\['videos'\\]/);
-assert.match(intake, /allowsMultipleSelection:\\s*false/);
-assert.match(intake, /selectionLimit:\\s*1/);
-assert.match(intake, /useVideoPlayer\\(null\\)/);
+assert.match(intake, /mediaTypes:\s*\['videos'\]/);
+assert.match(intake, /allowsMultipleSelection:\s*false/);
+assert.match(intake, /selectionLimit:\s*1/);
+assert.match(intake, /useVideoPlayer\(null\)/);
 assert.match(intake, /generateThumbnailsAsync/);
 assert.match(intake, /saveLocalEvidence/);
 assert.match(intake, /verifyLocalEvidence/);
 assert.match(intake, /deleteLocalEvidence/);
-assert.doesNotMatch(evidenceStore, /fetch\\s*\\(|\\.upload\\s*\\(|supabase|gemini/i,
+assert.doesNotMatch(evidenceStore, /fetch\s*\(|\.upload\s*\(|supabase|gemini/i,
   'The local evidence store must not contain network or remote AI paths.');
-assert.match(evidenceStore, /new Directory\\(Paths\\.document, ROOT_NAME\\)/);
-assert.match(evidenceStore, /storedVideo\\.digest\\('SHA-256'\\)/);
-assert.match(evidenceStore, /destination\\.digest\\('SHA-256'\\)/);
-assert.match(evidenceStore, /SaveFormat\\.PNG/);
+assert.match(evidenceStore, /new Directory\(Paths\.document, ROOT_NAME\)/);
+assert.match(evidenceStore, /storedVideo\.digest\('SHA-256'\)/);
+assert.match(evidenceStore, /destination\.digest\('SHA-256'\)/);
+assert.match(evidenceStore, /SaveFormat\.PNG/);
 assert.match(evidenceStore, /verifyLocalEvidence/);
 assert.match(evidenceStore, /deleteLocalEvidence/);
 
