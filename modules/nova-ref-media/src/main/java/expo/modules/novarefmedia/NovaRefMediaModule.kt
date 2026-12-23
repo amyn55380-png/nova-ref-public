@@ -19,6 +19,7 @@ import javax.crypto.SecretKey
 class NovaRefMediaModule : Module() {
   companion object {
     private const val KEY_ALIAS = "nova_ref_evidence_aes_gcm_v1"
+    private const val KEY_ALIAS_V2 = "nova_ref_evidence_aes_gcm_v2"
     private const val VAULT_DIR = "nova-ref-evidence-v1"
     private const val MANIFEST = "manifest.json"
     private const val NONCE_BYTES = 12
@@ -62,6 +63,21 @@ class NovaRefMediaModule : Module() {
     return generator.generateKey()
   }
 
+  private fun getOrCreateV2Key(): SecretKey {
+    val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    val existing = store.getKey(KEY_ALIAS_V2, null)
+    if (existing is SecretKey) return existing
+    val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+    generator.init(KeyGenParameterSpec.Builder(KEY_ALIAS_V2,
+      KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+      .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+      .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+      .setKeySize(256)
+      .setRandomizedEncryptionRequired(true)
+      .build())
+    return generator.generateKey()
+  }
+
   private fun readManifest(): org.json.JSONArray {
     val file = File(vaultDir(), MANIFEST)
     if (!file.exists()) return org.json.JSONArray()
@@ -90,47 +106,22 @@ class NovaRefMediaModule : Module() {
     require(mime.startsWith("video/")) { "Selected evidence is not a video" }
     val input = resolver.openInputStream(uri) ?: throw IllegalArgumentException("Video cannot be opened locally")
     val id = UUID.randomUUID().toString()
-    val dir = vaultDir()
-    val finalFile = File(dir, "$id.nrv")
-    val partFile = File(dir, "$id.part")
-    val digest = MessageDigest.getInstance("SHA-256")
-    var total = 0L
-
+    val finalFile = File(vaultDir(), "$id.nrv2")
     try {
-      input.use { source ->
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
-        val nonce = cipher.iv
-        require(nonce.size == NONCE_BYTES) { "Unexpected AES-GCM nonce length" }
-        FileOutputStream(partFile).use { raw ->
-          raw.write(nonce)
-          CipherOutputStream(raw, cipher).use { encrypted ->
-            val buffer = ByteArray(BUFFER_SIZE)
-            while (true) {
-              val count = source.read(buffer)
-              if (count < 0) break
-              total += count
-              require(total <= MAX_ASSET_BYTES) { "Video exceeds the 2 GiB local limit" }
-              digest.update(buffer, 0, count)
-              encrypted.write(buffer, 0, count)
-            }
-          }
-        }
-      }
-      require(total > 0L) { "Selected video is empty" }
-      if (!partFile.renameTo(finalFile)) throw IllegalStateException("Could not finalize encrypted evidence")
-      val sha = digest.digest().joinToString("") { "%02x".format(it) }
+      val metadata = Nrv2ChunkedFile.encrypt(input, finalFile, id, getOrCreateV2Key())
       val manifest = readManifest()
       manifest.put(org.json.JSONObject()
         .put("id", id).put("caseId", caseId).put("fileName", finalFile.name)
-        .put("mimeType", mime).put("sizeBytes", total).put("sha256", sha)
-        .put("encrypted", true).put("encryption", "AES-256-GCM")
-        .put("keyAlias", KEY_ALIAS).put("importedAt", System.currentTimeMillis()))
+        .put("mimeType", mime).put("sizeBytes", metadata.plaintextBytes).put("sha256", metadata.sha256)
+        .put("encrypted", true).put("encryption", "AES-256-GCM-CHUNKED")
+        .put("formatVersion", 2).put("chunkSize", metadata.chunkSize)
+        .put("chunkCount", metadata.chunkCount).put("keyAlias", KEY_ALIAS_V2)
+        .put("importedAt", System.currentTimeMillis()))
       writeManifestAtomically(manifest)
       return mapOf("id" to id, "caseId" to caseId, "mimeType" to mime,
-        "sizeBytes" to total, "sha256" to sha, "encryptedAtRest" to true, "storedLocally" to true)
+        "sizeBytes" to metadata.plaintextBytes, "sha256" to metadata.sha256,
+        "encryptedAtRest" to true, "storedLocally" to true)
     } catch (error: Exception) {
-      partFile.delete()
       finalFile.delete()
       throw error
     }
@@ -162,7 +153,19 @@ class NovaRefMediaModule : Module() {
       if (candidate.optString("id") == assetId) { item = candidate; break }
     }
     val metadata = item ?: throw IllegalArgumentException("Evidence asset was not found")
-    val expectedFileName = "$assetId.nrv"
+    if (metadata.optInt("formatVersion", 1) == 2) {
+      val expectedV2FileName = "$assetId.nrv2"
+      require(metadata.optString("fileName") == expectedV2FileName) { "Invalid NRV v2 evidence file reference" }
+      val encryptedV2File = File(vaultDir(), expectedV2FileName)
+      val verified = Nrv2ChunkedFile.verify(encryptedV2File, assetId, getOrCreateV2Key(), metadata.getString("sha256"))
+      require(verified.plaintextBytes == metadata.getLong("sizeBytes")) { "NRV v2 manifest size mismatch" }
+      require(verified.chunkSize == metadata.getInt("chunkSize") && verified.chunkCount == metadata.getInt("chunkCount")) {
+        "NRV v2 manifest layout mismatch"
+      }
+      return mapOf("assetId" to assetId, "verified" to true,
+        "verifiedBytes" to verified.plaintextBytes, "sha256" to verified.sha256, "integrity" to "valid")
+    }
+\n    val expectedFileName = "$assetId.nrv"
     require(metadata.optString("fileName") == expectedFileName) { "Invalid evidence file reference" }
     val encryptedFile = File(vaultDir(), expectedFileName)
     require(encryptedFile.isFile && encryptedFile.length() > NONCE_BYTES) { "Encrypted evidence file is missing or truncated" }
