@@ -10,10 +10,10 @@ assert.deepEqual(config.platforms, ['android']);
 assert.ok(config.android.modules.includes('expo.modules.novarefmedia.NovaRefMediaModule'));
 for (const token of ['AndroidKeyStore', 'AES/GCM/NoPadding', 'setKeySize(256)',
   'CipherOutputStream', 'MessageDigest.getInstance("SHA-256")', 'context().filesDir',
-  'writeManifestAtomically', 'MAX_ASSET_BYTES', 'deleteAsset']) {
+  'writeManifestAtomically', 'MAX_ASSET_BYTES', 'deleteAsset', 'verifyAsset', 'GCMParameterSpec', 'CipherInputStream']) {
   assert.ok(source.includes(token), 'Native vault missing safeguard: ' + token);
 }
-for (const token of ['sourceUri', 'requireNativeModule', 'importVideo', 'listAssets', 'deleteAsset']) {
+for (const token of ['sourceUri', 'requireNativeModule', 'importVideo', 'listAssets', 'deleteAsset', 'verifyAsset']) {
   assert.ok(bridge.includes(token), 'Typed bridge missing: ' + token);
 }
 assert.ok(!source.includes('Log.'), 'Evidence data must not be logged.');
