@@ -11,7 +11,7 @@ function friendlyError(message: string) {
   if (m.includes('invalid login credentials')) return 'البريد أو كلمة المرور غير صحيحة. راجع البيانات أو استخدم استعادة كلمة المرور.';
   if (m.includes('email not confirmed')) return 'الحساب موجود، لكن البريد لم يُؤكَّد بعد. أعد إرسال رسالة التأكيد.';
   if (m.includes('already registered') || m.includes('user already registered')) return 'هذا البريد مسجل بالفعل. انتقل إلى تسجيل الدخول أو استعادة كلمة المرور.';
-  if (m.includes('email_address_not_authorized')) return 'خدمة البريد الافتراضية في Supabase لا تسمح بالإرسال لهذا العنوان. يلزم إعداد SMTP مخصص مجاني/متاح.';
+  if ((m.includes('email_address_not_authorized') || m.includes('email address not authorized'))) return 'خدمة البريد الافتراضية في Supabase لا تسمح بالإرسال لهذا العنوان. يلزم إعداد SMTP مخصص مجاني/متاح.';
   if (m.includes('over_email_send_rate_limit') || m.includes('rate limit')) return 'تم بلوغ حد إرسال الرسائل مؤقتًا. انتظر قبل إعادة المحاولة؛ لا تضغط الإرسال بشكل متكرر.';
   if (m.includes('network') || m.includes('fetch')) return 'تعذر الاتصال بالخدمة. تحقق من الإنترنت ثم حاول مرة أخرى.';
   if (m.includes('password')) return 'كلمة المرور لا تطابق متطلبات الأمان. استخدم 8 أحرف على الأقل.';
