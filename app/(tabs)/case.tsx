@@ -164,6 +164,7 @@ export default function NewCaseScreen(){
    {storedAssets.map((asset)=><View key={asset.id} style={{gap:3}}>
     <Text style={{color:'#FFFFFF',fontSize:12,fontWeight:'700'}}>ID: {asset.id}</Text>
     <Text style={{color:'#AAB8CC',fontSize:11}}>الحجم: {formatBytes(asset.sizeBytes)} · SHA-256: {asset.sha256.slice(0,16)}…</Text>
+    <EvidenceVideoPlayer assetId={asset.id} fileName={asset.id+'.nrv2'} />
    </View>)}
    <Text style={{color:'#AAB8CC',fontSize:11}}>تم التحقق من أصالة AES-GCM وبصمة SHA-256. الفيديوهات بصيغة NRV v2 تُعرض عبر مشغّل Android الأصلي من المخزن المشفّر. / AES-GCM authenticity and SHA-256 verified. NRV v2 videos use the native Android player directly from the encrypted vault.</Text>
   </View>}
