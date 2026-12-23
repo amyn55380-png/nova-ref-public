@@ -9,9 +9,11 @@
     "ios": "expo start --ios",
     "typecheck": "tsc --noEmit",
     "doctor": "expo-doctor",
-    "verify:analysis-flow": "node scripts/verify-analysis-flow.mjs && npm run verify:local-vault",
+    "verify:analysis-flow": "node scripts/verify-analysis-flow.mjs && npm run verify:local-vault && npm run verify:abstention-gate && npm run verify:local-ledger",
     "verify:local-vault": "node scripts/verify-local-vault.mjs",
-    "verify:auth-flow": "node scripts/verify-auth-flow.mjs"
+    "verify:auth-flow": "node scripts/verify-auth-flow.mjs",
+    "verify:abstention-gate": "node --experimental-strip-types scripts/verify-abstention-gate.mjs",
+    "verify:local-ledger": "node scripts/verify-local-ledger.mjs"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "2.2.0",

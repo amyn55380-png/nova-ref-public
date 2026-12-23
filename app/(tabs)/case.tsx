@@ -84,6 +84,7 @@ export default function NewCaseScreen(){
   if(Platform.OS!=='android')return Alert.alert('غير متاح على هذا الجهاز','مخزن الأدلة المشفر متاح حاليًا على Android فقط. لم يتم استيراد أي ملف.');
   setBusy(true);setEvidenceNotice('');
   const imported:LocalEvidenceAsset[]=[];
+  let ledgerCaseCreated=false;
   try{
    const caseId='case-'+Date.now().toString(36);
    for(const asset of assets){
@@ -96,13 +97,30 @@ export default function NewCaseScreen(){
     }
     imported.push({...saved,importedAt:Date.now()});
    }
-   const draft={version:3,privacyMode:'local_only',caseId,title:title.trim(),season:season.trim(),incidentType,competition:competition.trim(),minute:minute?Number(minute):null,matchDate:matchDate||null,context:context.trim(),description:description.trim(),evidence:imported,savedAt:new Date().toISOString(),analysisStatus:'not_started_local_engine_pending'};
+   const createdAt=Date.now();
+   await localMediaVault.createCase(caseId,title.trim(),incidentType,createdAt);
+   ledgerCaseCreated=true;
+   await localMediaVault.appendLedgerEvent(caseId,'CASE_METADATA_SAVED',{
+    season:season.trim(),competition:competition.trim(),minute:minute?Number(minute):null,
+    matchDate:matchDate||null,context:context.trim(),description:description.trim(),
+    analysisStatus:'not_started_local_engine_pending'
+   });
+   for(const evidence of imported){
+    await localMediaVault.appendLedgerEvent(caseId,'EVIDENCE_IMPORTED',{
+     evidenceId:evidence.id,mimeType:evidence.mimeType,sizeBytes:evidence.sizeBytes,
+     sha256:evidence.sha256,encryptedAtRest:true
+    });
+   }
+   const draft={version:4,privacyMode:'local_only',caseId,title:title.trim(),season:season.trim(),incidentType,competition:competition.trim(),minute:minute?Number(minute):null,matchDate:matchDate||null,context:context.trim(),description:description.trim(),evidence:imported,savedAt:new Date(createdAt).toISOString(),analysisStatus:'not_started_local_engine_pending',ledgerStatus:'pending_verification'};
    await AsyncStorage.setItem('nova-ref:local-case-draft:v3',JSON.stringify(draft));
+   const ledger=await localMediaVault.verifyLedger();
+   if(!ledger.verified)throw new Error('The local evidence ledger did not pass integrity verification.');
    setStoredAssets(imported);
-   setEvidenceNotice('تم نسخ الفيديوهات إلى مساحة التطبيق الخاصة وتشفيرها محليًا، وحُفظت بصمات SHA-256 ومعرّفات الأدلة. لم يُرسل أي محتوى إلى خادم. لا يوجد فك تشفير أو تحليل أو استخراج إطارات حتى الآن، لذلك لم يصدر حكم. / Videos copied into app-private storage and encrypted locally. SHA-256 hashes and evidence IDs were saved. No content was sent to a server. Decryption, analysis and frame extraction are not implemented yet; no decision was issued.');
+   setEvidenceNotice('تم حفظ الحالة في سجل محلي متعدد الحالات محمي بمفتاح HMAC داخل Android Keystore، وربط أدلتها بسلسلة تحقق. الفيديوهات مشفرة محليًا ولم يُرسل أي محتوى إلى خادم. لا يزال محرك الرؤية واستخراج الإطارات غير متاحين، لذلك لم يصدر حكم. / Case and evidence events were committed to the multi-case local HMAC ledger using an Android Keystore key. Videos remain encrypted on-device; no content was sent to a server. Vision inference and frame extraction are still unavailable, so no decision was issued.');
+   router.push({pathname:'/case/[id]',params:{id:caseId}});
   }catch(e){
-   await Promise.all(imported.map(asset=>localMediaVault.deleteAsset(asset.id).catch(()=>false)));
-   Alert.alert('تعذر حفظ المسودة محليًا',e instanceof Error?e.message:'Local save failed');
+   if(!ledgerCaseCreated)await Promise.all(imported.map(asset=>localMediaVault.deleteAsset(asset.id).catch(()=>false)));
+   Alert.alert(ledgerCaseCreated?'تم إنشاء الحالة لكن تعذر إكمال الحفظ':'تعذر حفظ الحالة محليًا',(e instanceof Error?e.message:'Local save failed')+(ledgerCaseCreated?'\n\nاحتفظنا بالأدلة والسجل ولم نحذف شيئًا. افتح سجل الحالات للتحقق قبل إعادة المحاولة.':''));
   }
   finally{setBusy(false);}
  };

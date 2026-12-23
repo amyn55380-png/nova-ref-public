@@ -14,6 +14,7 @@ import javax.crypto.Cipher
 import javax.crypto.CipherOutputStream
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
+import javax.crypto.Mac
 
 /** App-private encrypted evidence vault. Source URIs are never persisted or logged. */
 class NovaRefMediaModule : Module() {
@@ -22,6 +23,8 @@ class NovaRefMediaModule : Module() {
     private const val KEY_ALIAS_V2 = "nova_ref_evidence_aes_gcm_v2"
     private const val VAULT_DIR = "nova-ref-evidence-v1"
     private const val MANIFEST = "manifest.json"
+    private const val LEDGER_FILE = "evidence-ledger.json"
+    private const val LEDGER_KEY_ALIAS = "nova_ref_evidence_ledger_hmac_v1"
     private const val NONCE_BYTES = 12
     private const val MAX_ASSET_BYTES = 2L * 1024L * 1024L * 1024L
     private const val BUFFER_SIZE = 64 * 1024
@@ -39,6 +42,11 @@ class NovaRefMediaModule : Module() {
     AsyncFunction("listAssets") { caseId: String -> listAssets(caseId) }
     AsyncFunction("deleteAsset") { assetId: String -> deleteAsset(assetId) }
     AsyncFunction("verifyAsset") { assetId: String -> verifyAsset(assetId) }
+    AsyncFunction("createCase") { caseId: String, title: String, incidentType: String, createdAt: Double -> createCase(caseId, title, incidentType, createdAt.toLong()) }
+    AsyncFunction("appendLedgerEvent") { caseId: String, eventType: String, payloadJson: String -> appendLedgerEvent(caseId, eventType, payloadJson) }
+    AsyncFunction("listCases") { listCases() }
+    AsyncFunction("listLedgerEvents") { caseId: String -> listLedgerEvents(caseId) }
+    AsyncFunction("verifyLedger") { verifyLedger() }
     AsyncFunction("getVaultStatus") {
       mapOf("storage" to "app-private", "encryption" to "AES-256-GCM",
         "keyProtection" to "Android Keystore", "networkTransfer" to "never", "ready" to true)
@@ -52,6 +60,194 @@ class NovaRefMediaModule : Module() {
     val dir = File(context().filesDir, VAULT_DIR)
     if (!dir.exists() && !dir.mkdirs()) throw IllegalStateException("Could not create private evidence directory")
     return dir
+  }
+
+
+  /**
+   * Append-only case event ledger. Each event is HMAC-authenticated with a
+   * non-exportable Android Keystore key and linked to the previous event hash.
+   * This detects edits/reordering/deletion inside the current ledger file.
+   * It is not a hardware monotonic counter and cannot prove that an attacker
+   * did not restore an older whole-file backup.
+   */
+  private fun ledgerFile() = File(vaultDir(), LEDGER_FILE)
+
+  private fun getOrCreateLedgerKey(): SecretKey {
+    val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    val existing = store.getKey(LEDGER_KEY_ALIAS, null)
+    if (existing is SecretKey) return existing
+    if (ledgerFile().exists() && ledgerFile().length() > 2L) {
+      throw IllegalStateException("Ledger key is unavailable; refusing to replace it or append unverifiable history")
+    }
+    val generator = KeyGenerator.getInstance("HmacSHA256", "AndroidKeyStore")
+    generator.init(KeyGenParameterSpec.Builder(LEDGER_KEY_ALIAS,
+      KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY)
+      .setDigests(KeyProperties.DIGEST_SHA256)
+      .build())
+    return generator.generateKey()
+  }
+
+  private fun readLedger(): org.json.JSONArray {
+    val file = ledgerFile()
+    if (!file.exists()) return org.json.JSONArray()
+    if (file.length() > 16L * 1024L * 1024L) throw IllegalStateException("Evidence ledger exceeds the safe read limit")
+    return try { org.json.JSONArray(file.readText(Charsets.UTF_8)) }
+    catch (_: Exception) { throw IllegalStateException("Evidence ledger is damaged; refusing unsafe recovery") }
+  }
+
+  private fun writeLedgerAtomically(ledger: org.json.JSONArray) {
+    val serialized = ledger.toString().toByteArray(Charsets.UTF_8)
+    require(serialized.size <= 16L * 1024L * 1024L) { "Evidence ledger exceeds the safe write limit" }
+    val temp = File(vaultDir(), "$LEDGER_FILE.tmp")
+    FileOutputStream(temp).use { stream ->
+      stream.write(serialized)
+      stream.fd.sync()
+    }
+    if (!temp.renameTo(ledgerFile())) {
+      temp.delete()
+      throw IllegalStateException("Could not atomically commit evidence ledger")
+    }
+  }
+
+  private fun ledgerMac(key: SecretKey, message: String): String {
+    val mac = Mac.getInstance("HmacSHA256")
+    mac.init(key)
+    return mac.doFinal(message.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+  }
+
+  private fun ledgerSha256(message: String): String =
+    MessageDigest.getInstance("SHA-256").digest(message.toByteArray(Charsets.UTF_8))
+      .joinToString("") { "%02x".format(it) }
+
+  private fun signingField(value: String): String = "${value.toByteArray(Charsets.UTF_8).size}:$value"
+
+  private fun eventSigningPayload(sequence: Long, caseId: String, eventType: String,
+    timestamp: Long, payload: String, previousHash: String): String =
+    listOf(sequence.toString(), caseId, eventType, timestamp.toString(), payload, previousHash)
+      .joinToString("") { signingField(it) }
+
+  private fun verifyLedgerInternal(ledger: org.json.JSONArray, key: SecretKey): Map<String, Any> {
+    var previousHash = "0".repeat(64)
+    for (i in 0 until ledger.length()) {
+      val event = ledger.getJSONObject(i)
+      val sequence = event.optLong("sequence", -1L)
+      val caseId = event.optString("caseId")
+      val eventType = event.optString("eventType")
+      val timestamp = event.optLong("timestamp", -1L)
+      val payload = event.optString("payloadJson")
+      val recordedPrevious = event.optString("previousHash")
+      val signingPayload = eventSigningPayload(sequence, caseId, eventType, timestamp, payload, previousHash)
+      val expectedHash = ledgerSha256(signingPayload)
+      val expectedMac = ledgerMac(key, signingPayload)
+      if (sequence != i.toLong() || caseId.isBlank() || eventType.isBlank() ||
+        timestamp < 0L || recordedPrevious != previousHash ||
+        !MessageDigest.isEqual(expectedHash.toByteArray(Charsets.US_ASCII),
+          event.optString("eventHash").toByteArray(Charsets.US_ASCII)) ||
+        !MessageDigest.isEqual(expectedMac.toByteArray(Charsets.US_ASCII),
+          event.optString("hmac").toByteArray(Charsets.US_ASCII))) {
+        throw IllegalStateException("Evidence ledger integrity check failed at event $i")
+      }
+      try { org.json.JSONObject(payload) }
+      catch (_: Exception) { throw IllegalStateException("Evidence ledger payload is invalid at event $i") }
+      previousHash = expectedHash
+    }
+    return mapOf("verified" to true, "eventCount" to ledger.length(), "headHash" to previousHash)
+  }
+
+  private fun verifyLedger(): Map<String, Any> {
+    val ledger = readLedger()
+    if (ledger.length() == 0) return mapOf("verified" to true, "eventCount" to 0, "headHash" to "0".repeat(64))
+    return verifyLedgerInternal(ledger, getOrCreateLedgerKey())
+  }
+
+  @Synchronized
+  private fun appendLedgerEvent(caseId: String, eventType: String, payloadJson: String): Map<String, Any> {
+    require(caseId.isNotBlank() && caseId.length <= 128) { "Invalid case identifier" }
+    require(eventType.matches(Regex("[A-Z][A-Z0-9_]{1,63}"))) { "Invalid ledger event type" }
+    require(payloadJson.length <= 262144) { "Ledger event payload is too large" }
+    val ledger = readLedger()
+    require(ledger.length() < 10000) { "Local evidence ledger reached its safe event limit" }
+    require(ledgerFile().length() <= 16L * 1024L * 1024L) { "Local evidence ledger reached its safe storage limit" }
+    val payload = org.json.JSONObject(payloadJson).toString()
+    val key = getOrCreateLedgerKey()
+    verifyLedgerInternal(ledger, key)
+    var caseExists = false
+    for (i in 0 until ledger.length()) {
+      if (ledger.getJSONObject(i).optString("caseId") == caseId &&
+        ledger.getJSONObject(i).optString("eventType") == "CASE_CREATED") caseExists = true
+    }
+    require(caseExists || eventType == "CASE_CREATED") { "Case must be created before appending evidence events" }
+    if (eventType == "CASE_CREATED") {
+      require(!caseExists) { "Case identifier already exists" }
+    }
+    val sequence = ledger.length().toLong()
+    val timestamp = System.currentTimeMillis()
+    val previousHash = if (sequence == 0L) "0".repeat(64) else ledger.getJSONObject(ledger.length() - 1).getString("eventHash")
+    val signingPayload = eventSigningPayload(sequence, caseId, eventType, timestamp, payload, previousHash)
+    val eventHash = ledgerSha256(signingPayload)
+    val event = org.json.JSONObject()
+      .put("sequence", sequence).put("caseId", caseId).put("eventType", eventType)
+      .put("timestamp", timestamp).put("payloadJson", payload)
+      .put("previousHash", previousHash).put("eventHash", eventHash)
+      .put("hmac", ledgerMac(key, signingPayload))
+    ledger.put(event)
+    writeLedgerAtomically(ledger)
+    return mapOf("sequence" to sequence, "eventHash" to eventHash, "timestamp" to timestamp)
+  }
+
+  @Synchronized
+  private fun createCase(caseId: String, title: String, incidentType: String, createdAt: Long): Map<String, Any> {
+    require(title.isNotBlank() && title.length <= 240) { "Invalid case title" }
+    require(createdAt >= 0L) { "Invalid case creation timestamp" }
+    require(incidentType in setOf("penalty", "handball", "offside", "red_card", "foul", "goal_review", "var", "misconduct", "other")) {
+      "Unsupported incident type"
+    }
+    val result = appendLedgerEvent(caseId, "CASE_CREATED",
+      org.json.JSONObject().put("title", title.trim()).put("incidentType", incidentType)
+        .put("createdAt", createdAt).put("privacyMode", "local_only").toString())
+    return mapOf("caseId" to caseId, "title" to title.trim(), "incidentType" to incidentType,
+      "createdAt" to createdAt, "ledgerSequence" to result["sequence"]!!)
+  }
+
+  private fun listCases(): List<Map<String, Any>> {
+    val ledger = readLedger()
+    if (ledger.length() == 0) return emptyList()
+    verifyLedgerInternal(ledger, getOrCreateLedgerKey())
+    val cases = linkedMapOf<String, MutableMap<String, Any>>()
+    for (i in 0 until ledger.length()) {
+      val event = ledger.getJSONObject(i)
+      val caseId = event.getString("caseId")
+      val type = event.getString("eventType")
+      val payload = org.json.JSONObject(event.getString("payloadJson"))
+      val item = cases.getOrPut(caseId) { mutableMapOf("caseId" to caseId, "eventCount" to 0) }
+      item["eventCount"] = (item["eventCount"] as Int) + 1
+      if (type == "CASE_CREATED") {
+        item["title"] = payload.optString("title")
+        item["incidentType"] = payload.optString("incidentType")
+        item["createdAt"] = payload.optLong("createdAt")
+        item["privacyMode"] = "local_only"
+      }
+      item["updatedAt"] = event.optLong("timestamp")
+      item["lastEventType"] = type
+    }
+    return cases.values.toList()
+  }
+
+  private fun listLedgerEvents(caseId: String): List<Map<String, Any>> {
+    require(caseId.isNotBlank()) { "Invalid case identifier" }
+    val ledger = readLedger()
+    if (ledger.length() == 0) return emptyList()
+    verifyLedgerInternal(ledger, getOrCreateLedgerKey())
+    val output = mutableListOf<Map<String, Any>>()
+    for (i in 0 until ledger.length()) {
+      val event = ledger.getJSONObject(i)
+      if (event.optString("caseId") != caseId) continue
+      output.add(mapOf("sequence" to event.getLong("sequence"), "caseId" to caseId,
+        "eventType" to event.getString("eventType"), "timestamp" to event.getLong("timestamp"),
+        "payloadJson" to event.getString("payloadJson"), "eventHash" to event.getString("eventHash"),
+        "previousHash" to event.getString("previousHash")))
+    }
+    return output
   }
 
   private fun getOrCreateKey(): SecretKey {
