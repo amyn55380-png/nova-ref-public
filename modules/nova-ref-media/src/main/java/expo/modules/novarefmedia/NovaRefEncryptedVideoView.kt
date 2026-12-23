@@ -23,7 +23,7 @@ internal class NovaRefEncryptedVideoView(
   init {
     videoView.useController = true
     videoView.keepScreenOn = true
-    addView(videoView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    addView(videoView, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
   }
 
   fun setAssetId(assetId: String?) {
