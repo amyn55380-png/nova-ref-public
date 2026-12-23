@@ -6,7 +6,7 @@ on:
   push:
     branches: [main, nova-ref-v2-bootstrap, nova-ref-v4-free-first]
   pull_request:
-    branches: [main]
+    branches: [main, migration/v5-local-evidence]
   workflow_dispatch:
 jobs:
   quality:
