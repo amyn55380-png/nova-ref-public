@@ -116,6 +116,34 @@ jobs:
           unzip -l dist/NOVA-REF-DEBUG-ONLY-NOT-FOR-RELEASE.apk | grep -q 'assets/index.android.bundle' || { echo 'APK is missing the embedded JavaScript bundle; it is not standalone.'; exit 1; }
           ls -lh dist/NOVA-REF-DEBUG-ONLY-NOT-FOR-RELEASE.apk
 
+      # Gradle's output must be explicitly signed before it is offered for installation.
+      # This ephemeral debug key is for development only and is never uploaded.
+      - name: Sign debug APK and verify Android package signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="dist/NOVA-REF-DEBUG-ONLY-NOT-FOR-RELEASE.apk"
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          KEYSTORE="$RUNNER_TEMP/nova-ref-debug.keystore"
+          SIGNED_APK="$RUNNER_TEMP/nova-ref-debug-signed.apk"
+          test -x "$BUILD_TOOLS/apksigner"
+          keytool -genkeypair -noprompt \\
+            -keystore "$KEYSTORE" -storetype JKS \\
+            -storepass android -keypass android \\
+            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \\
+            -dname "CN=NOVA REF Development,O=NOVA REF,C=EG"
+          "$BUILD_TOOLS/apksigner" sign \\
+            --ks "$KEYSTORE" --ks-type JKS \\
+            --ks-key-alias androiddebugkey \\
+            --ks-pass pass:android --key-pass pass:android \\
+            --out "$SIGNED_APK" "$APK"
+          mv "$SIGNED_APK" "$APK"
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
+          unzip -t "$APK" >/dev/null
+          echo "Verified signed debug APK: $APK"
+          sha256sum "$APK"
+          rm -f "$KEYSTORE"
+
       - name: Upload Android build diagnostics
         if: always()
         uses: actions/upload-artifact@v7
