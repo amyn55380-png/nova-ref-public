@@ -101,14 +101,14 @@ jobs:
           echo "Checking required Foojay plugin marker from Gradle Plugin Portal..."
           curl --fail --show-error --location --retry 3 --retry-all-errors --retry-delay 2 --output /dev/null --write-out 'HTTP %{http_code} | %{url_effective}\n' "$URL"
 
-      - name: Compile standalone Android APK
+      - name: Run encrypted vault unit tests and compile standalone Android APK
         working-directory: android
         shell: bash
         run: |
           set -euo pipefail
           for attempt in 1 2 3; do
             echo "Android Gradle build attempt $attempt/3"
-            if ./gradlew assembleDebug --no-daemon --stacktrace --info --refresh-dependencies --max-workers=2 2>&1 | tee ../gradle-build.log; then
+            if ./gradlew testDebugUnitTest assembleDebug --no-daemon --stacktrace --info --refresh-dependencies --max-workers=2 2>&1 | tee ../gradle-build.log; then
               exit 0
             fi
             if [ "$attempt" -lt 3 ]; then
@@ -135,6 +135,11 @@ jobs:
           cp "$APK_PATH" dist/NOVA-REF-DEBUG-ONLY-NOT-FOR-RELEASE.apk
           test -s dist/NOVA-REF-DEBUG-ONLY-NOT-FOR-RELEASE.apk
           unzip -l dist/NOVA-REF-DEBUG-ONLY-NOT-FOR-RELEASE.apk | grep -q 'assets/index.android.bundle' || { echo 'APK is missing the embedded JavaScript bundle; it is not standalone.'; exit 1; }
+          DEX_STRINGS="$(unzip -p dist/NOVA-REF-DEBUG-ONLY-NOT-FOR-RELEASE.apk 'classes*.dex' | strings)"
+          for CLASS_NAME in Nrv2ChunkedFile Nrv2Media3DataSource NovaRefEncryptedVideoView NovaRefMediaModule; do
+            printf '%s' "$DEX_STRINGS" | grep -q "$CLASS_NAME" || { echo "APK is missing required local-vault class: $CLASS_NAME"; exit 1; }
+          done
+          echo 'Verified NRV2 encrypted vault and Media3 classes are packaged in the APK.'
           ls -lh dist/NOVA-REF-DEBUG-ONLY-NOT-FOR-RELEASE.apk
 
       # Gradle's output must be explicitly signed before it is offered for installation.
