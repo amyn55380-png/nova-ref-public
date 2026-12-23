@@ -46,6 +46,10 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null,{status:204,headers:cors});
   if (req.method !== "POST") return respond({error:"Method not allowed"},405);
 
+  // NOVA REF local-only privacy lock: no video, frame, or derived evidence may be sent to cloud AI.
+  // Keep this server-side fail-closed guard until a separately reviewed local-only worker replaces this legacy endpoint.
+  return respond({error:"Cloud evidence analysis is disabled by the NOVA REF local-only privacy policy.",code:"LOCAL_ONLY_PRIVACY_LOCK"},410);
+
   const authHeader = req.headers.get("Authorization");
   if (!authHeader?.startsWith("Bearer ")) return respond({error:"Unauthorized"},401);
 
