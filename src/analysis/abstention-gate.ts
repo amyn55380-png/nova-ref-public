@@ -35,7 +35,7 @@ export type EvidenceGateResult = {
 const COMMON_REQUIREMENTS: Array<[keyof EvidenceGateInput, string]> = [
   ['sourceVideoHashVerified', 'SOURCE_INTEGRITY_NOT_VERIFIED'],
   ['timestampsPreserved', 'ORIGINAL_TIMESTAMPS_NOT_VERIFIED'],
-  ['eventMomentVerified', 'BALL_PLAY_EVENT_NOT_VERIFIED'],
+  ['eventMomentVerified', 'INCIDENT_MOMENT_NOT_VERIFIED'],
   ['sufficientRelevantFrames', 'INSUFFICIENT_RELEVANT_FRAMES'],
   ['playerTrackingVerified', 'PLAYER_TRACKING_NOT_VERIFIED'],
   ['ballTrackingVerified', 'BALL_TRACKING_NOT_VERIFIED'],
@@ -48,6 +48,10 @@ export function evaluateEvidenceGate(input: EvidenceGateInput): EvidenceGateResu
   const missingRequirements = COMMON_REQUIREMENTS
     .filter(([key]) => input[key] !== true)
     .map(([, reason]) => reason);
+
+  if (input.incidentType !== 'offside' && input.incidentType !== 'general') {
+    missingRequirements.push('INCIDENT_TYPE_UNSUPPORTED');
+  }
 
   if (input.incidentType === 'offside') {
     if (input.fieldCalibrationVerified !== true) {
