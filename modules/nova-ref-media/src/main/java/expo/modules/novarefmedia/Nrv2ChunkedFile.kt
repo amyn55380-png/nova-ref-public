@@ -10,7 +10,6 @@ import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
-import java.security.SecureRandom
 import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
@@ -32,7 +31,6 @@ internal object Nrv2ChunkedFile {
   private const val MAX_ASSET_BYTES = 2L * 1024L * 1024L * 1024L
   private const val MIN_CHUNK_SIZE = 64 * 1024
   private const val MAX_CHUNK_SIZE = 4 * 1024 * 1024
-  private val random = SecureRandom()
 
   data class Metadata(
     val assetId: String,
@@ -70,9 +68,12 @@ internal object Nrv2ChunkedFile {
             total += used
             require(total <= MAX_ASSET_BYTES) { "Video exceeds the 2 GiB local limit" }
             digest.update(plain, 0, used)
-            val nonce = ByteArray(NONCE_BYTES).also(random::nextBytes)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, nonce))
+            // Let Android Keystore generate the nonce; explicit caller-supplied IVs are forbidden
+            // by the key's randomized-encryption policy.
+            cipher.init(Cipher.ENCRYPT_MODE, key)
+            val nonce = cipher.iv
+            require(nonce != null && nonce.size == NONCE_BYTES) { "Android Keystore returned an invalid GCM nonce" }
             cipher.updateAAD(aad(uuid, count, used, total = -1L, chunkSize = chunkSize))
             // Total size is not yet known while streaming. Authenticate immutable per-record
             // metadata only; the completed header is authenticated by the manifest SHA check.
