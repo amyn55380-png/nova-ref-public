@@ -63,20 +63,7 @@ class NovaRefMediaModule : Module() {
     return generator.generateKey()
   }
 
-  private fun getOrCreateV2Key(): SecretKey {
-    val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-    val existing = store.getKey(KEY_ALIAS_V2, null)
-    if (existing is SecretKey) return existing
-    val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-    generator.init(KeyGenParameterSpec.Builder(KEY_ALIAS_V2,
-      KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-      .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-      .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-      .setKeySize(256)
-      .setRandomizedEncryptionRequired(true)
-      .build())
-    return generator.generateKey()
-  }
+  private fun getOrCreateV2Key(): SecretKey = Nrv2KeyProvider.getOrCreate(context())
 
   private fun readManifest(): org.json.JSONArray {
     val file = File(vaultDir(), MANIFEST)
