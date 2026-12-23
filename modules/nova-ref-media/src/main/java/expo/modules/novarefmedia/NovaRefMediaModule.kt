@@ -29,6 +29,11 @@ class NovaRefMediaModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("NovaRefMedia")
+    View(NovaRefEncryptedVideoView::class) {
+      Prop("assetId") { view: NovaRefEncryptedVideoView, assetId: String? ->
+        view.setAssetId(assetId)
+      }
+    }
     AsyncFunction("importVideo") { sourceUri: String, caseId: String -> importVideo(sourceUri, caseId) }
     AsyncFunction("listAssets") { caseId: String -> listAssets(caseId) }
     AsyncFunction("deleteAsset") { assetId: String -> deleteAsset(assetId) }
