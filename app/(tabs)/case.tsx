@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {router} from 'expo-router';
-import {Alert,ScrollView,Text,TextInput,TouchableOpacity,View,ActivityIndicator} from 'react-native';
+import {Alert,ScrollView,Text,TextInput,TouchableOpacity,View,ActivityIndicator,Platform} from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import EvidenceVideoPlayer from '../../components/EvidenceVideoPlayer';
 import {localMediaVault, type LocalEvidenceAsset} from '../../src/native/local-media-vault';
@@ -47,10 +47,11 @@ export default function NewCaseScreen(){
   if(!validIncidentTypes.includes(incidentType))return Alert.alert('نوع الواقعة غير صحيح','اختر نوعاً من الأنواع المتاحة.');
   if(minute&&(!Number.isInteger(Number(minute))||Number(minute)<0||Number(minute)>150))return Alert.alert('الدقيقة غير صحيحة','أدخل دقيقة من 0 إلى 150.');
   if(matchDate){const d=new Date(matchDate+'T00:00:00Z');if(!/^\d{4}-\d{2}-\d{2}$/.test(matchDate)||Number.isNaN(d.getTime())||d.toISOString().slice(0,10)!==matchDate)return Alert.alert('تاريخ المباراة غير صحيح','أدخل التاريخ بصيغة YYYY-MM-DD مثل 2024-03-08.');}
+  if(Platform.OS!=='android')return Alert.alert('غير متاح على هذا الجهاز','مخزن الأدلة المشفر متاح حاليًا على Android فقط. لم يتم استيراد أي ملف.');
   setBusy(true);setEvidenceNotice('');
+  const imported:LocalEvidenceAsset[]=[];
   try{
    const caseId='case-'+Date.now().toString(36);
-   const imported:LocalEvidenceAsset[]=[];
    for(const asset of assets){
     const mime=asset.mimeType||guessMime(asset.fileName||asset.uri);
     if(!mime.startsWith('video/'))throw new Error('Only video evidence is supported by the encrypted Android vault in this stage.');
@@ -61,7 +62,7 @@ export default function NewCaseScreen(){
    await AsyncStorage.setItem('nova-ref:local-case-draft:v3',JSON.stringify(draft));
    setStoredAssets(imported);
    setEvidenceNotice('تم نسخ الفيديوهات إلى مساحة التطبيق الخاصة وتشفيرها محليًا، وحُفظت بصمات SHA-256 ومعرّفات الأدلة. لم يُرسل أي محتوى إلى خادم. لا يوجد فك تشفير أو تحليل أو استخراج إطارات حتى الآن، لذلك لم يصدر حكم. / Videos copied into app-private storage and encrypted locally. SHA-256 hashes and evidence IDs were saved. No content was sent to a server. Decryption, analysis and frame extraction are not implemented yet; no decision was issued.');
-  }catch(e){Alert.alert('تعذر حفظ المسودة محليًا',e instanceof Error?e.message:'Local save failed');}
+  }catch(e){\n   await Promise.all(imported.map(asset=>localMediaVault.deleteAsset(asset.id).catch(()=>false)));\n   Alert.alert('تعذر حفظ المسودة محليًا',e instanceof Error?e.message:'Local save failed');\n  }
   finally{setBusy(false);}
  };
  return <ScrollView style={{flex:1,backgroundColor:'#080D18'}} contentContainerStyle={{padding:22,paddingTop:60,paddingBottom:40,gap:18}}>
