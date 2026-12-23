@@ -66,8 +66,8 @@ jobs:
           gradle = Path("build.gradle")
           text = gradle.read_text()
           updated, count = re.subn(
-              r'(applicationId\\s+")[^"]+(")',
-              r'\\g<1>com.novaref.dev\\g<2>',
+              r'(applicationId\s+")[^"]+(")',
+              r'\g<1>com.novaref.dev\g<2>',
               text,
               count=1
           )
@@ -79,7 +79,7 @@ jobs:
               value = strings.read_text()
               value, label_count = re.subn(
                   r'(<string name="app_name">)[^<]*(</string>)',
-                  r'\\g<1>NOVA REF DEV\\g<2>',
+                  r'\g<1>NOVA REF DEV\g<2>',
                   value,
                   count=1
               )
