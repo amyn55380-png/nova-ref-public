@@ -2,6 +2,9 @@ name: NOVA REF Android DEBUG only (not for release installation)
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feature/android-local-evidence-vault
 
 permissions:
   contents: read
