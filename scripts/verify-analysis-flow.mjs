@@ -2,23 +2,33 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 
 const intake = fs.readFileSync('app/(tabs)/case.tsx', 'utf8');
+const evidenceStore = fs.readFileSync('src/evidence/localEvidenceStore.ts', 'utf8');
 const analysis = fs.readFileSync('supabase/functions/analyze-case/index.ts', 'utf8');
 const report = fs.readFileSync('app/(tabs)/report.tsx', 'utf8');
 const detail = fs.readFileSync('app/case/[id].tsx', 'utf8');
 
-const caseInsert = intake.indexOf(".from('referee_cases').insert");
-const evidenceUpload = intake.indexOf(".storage.from('case-evidence').upload");
-const analysisInvoke = intake.indexOf("functions.invoke('analyze-case'");
-assert.ok(caseInsert >= 0 && evidenceUpload > caseInsert && analysisInvoke > evidenceUpload,
-  'A case and its evidence must be persisted before the analysis provider is invoked.');
-assert.equal((intake.match(/probe_only/g) ?? []).length, 0,
-  'The mobile intake flow must not run a Gemini probe that can discard the case before persistence.');
-assert.ok(intake.includes("if(consentToAI&&assets.length>0&&!uploadProblems.length)"),
-  'External AI processing must require explicit consent, at least one selected evidence file, and successful evidence uploads.');
-assert.ok(intake.includes('const blob=await response.blob();const size=blob.size;'),
-  'The mobile upload limit and evidence metadata must use the actual blob byte size, not only picker-reported metadata.');
-assert.ok(intake.includes("else if(!assets.length)setEvidenceNotice("),
-  'A case without media must be saved without queueing an AI job that the backend cannot process.');
+// V5 evidence intake is intentionally local-only. Do not reintroduce the former cloud upload flow.
+assert.doesNotMatch(intake, /import\\s+.*supabase/i,
+  'The V5 evidence intake must not import Supabase.');
+assert.doesNotMatch(intake, /functions\\.invoke|storage\\.from|fetch\\s*\\(/i,
+  'The V5 evidence intake must not upload evidence or call a remote AI provider.');
+assert.match(intake, /mediaTypes:\\s*\\['videos'\\]/);
+assert.match(intake, /allowsMultipleSelection:\\s*false/);
+assert.match(intake, /selectionLimit:\\s*1/);
+assert.match(intake, /useVideoPlayer\\(null\\)/);
+assert.match(intake, /generateThumbnailsAsync/);
+assert.match(intake, /saveLocalEvidence/);
+assert.match(intake, /verifyLocalEvidence/);
+assert.match(intake, /deleteLocalEvidence/);
+assert.doesNotMatch(evidenceStore, /fetch\\s*\\(|\\.upload\\s*\\(|supabase|gemini/i,
+  'The local evidence store must not contain network or remote AI paths.');
+assert.match(evidenceStore, /new Directory\\(Paths\\.document, ROOT_NAME\\)/);
+assert.match(evidenceStore, /storedVideo\\.digest\\('SHA-256'\\)/);
+assert.match(evidenceStore, /destination\\.digest\\('SHA-256'\\)/);
+assert.match(evidenceStore, /SaveFormat\\.PNG/);
+assert.match(evidenceStore, /verifyLocalEvidence/);
+assert.match(evidenceStore, /deleteLocalEvidence/);
+
 const evidencePreflight = analysis.indexOf('const {data:preflightEvidence,error:preflightEvidenceError}');
 const enqueueRun = analysis.indexOf('.insert({case_id:caseId,user_id:userId,status:"queued"');
 assert.ok(evidencePreflight >= 0 && enqueueRun > evidencePreflight,
@@ -64,8 +74,6 @@ assert.ok(analysis.includes('result.confidence="low"') && analysis.includes('res
   'No-source legal analysis must be downgraded and have no verified citations.');
 assert.ok(analysis.includes('official_reference_links=officialReferenceLinks'),
   'Date-matched IFAB edition links must be exposed separately from licensed passage citations.');
-assert.ok(intake.includes('match_date:matchDate||null') && analysis.includes('caseRow.match_date'),
-  'The actual match date must be persisted and used to select the historical IFAB edition.');
 assert.ok(analysis.includes('source_edition_selection_basis=editionSelectionBasis'),
   'Reports must disclose whether the IFAB edition was selected by exact match date or provisional season fallback.');
 assert.ok(analysis.includes('ifab-circular-28-2024-en') && analysis.includes('competition_specific_implementation_must_be_verified'),
