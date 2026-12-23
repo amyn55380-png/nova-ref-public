@@ -137,7 +137,11 @@ jobs:
           unzip -l dist/NOVA-REF-DEBUG-ONLY-NOT-FOR-RELEASE.apk | grep -q 'assets/index.android.bundle' || { echo 'APK is missing the embedded JavaScript bundle; it is not standalone.'; exit 1; }
           DEX_STRINGS="$(unzip -p dist/NOVA-REF-DEBUG-ONLY-NOT-FOR-RELEASE.apk 'classes*.dex' | strings)"
           for CLASS_NAME in Nrv2ChunkedFile Nrv2Media3DataSource NovaRefEncryptedVideoView NovaRefMediaModule; do
-            printf '%s' "$DEX_STRINGS" | grep -q "$CLASS_NAME" || { echo "APK is missing required local-vault class: $CLASS_NAME"; exit 1; }
+            if ! grep -F -- "$CLASS_NAME" <<< "$DEX_STRINGS" >/dev/null; then
+              echo "APK is missing required local-vault class: $CLASS_NAME"
+              exit 1
+            fi
+            echo "Verified packaged class: $CLASS_NAME"
           done
           echo 'Verified NRV2 encrypted vault and Media3 classes are packaged in the APK.'
           ls -lh dist/NOVA-REF-DEBUG-ONLY-NOT-FOR-RELEASE.apk
