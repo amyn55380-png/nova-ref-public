@@ -52,4 +52,21 @@ assert.ok(geometry.includes('maxAllowedReprojectionErrorPx') && geometry.include
 assert.ok(geometry.includes('validatedProfileId'),
   'Geometric conclusions must require a validated model/device profile.');
 
-console.log('NOVA REF local-only privacy and geometry guardrails: PASS');
+
+const nativeVaultPath = 'modules/nova-ref-media/src/main/java/expo/modules/novarefmedia/NovaRefMediaModule.kt';
+const nativeVault = fs.readFileSync(nativeVaultPath, 'utf8');
+const moduleConfig = JSON.parse(fs.readFileSync('modules/nova-ref-media/expo-module.config.json', 'utf8'));
+const modulePackage = JSON.parse(fs.readFileSync('modules/nova-ref-media/package.json', 'utf8'));
+assert.ok(modulePackage.name === 'nova-ref-media', 'Local Expo module package must be named.');
+assert.ok(moduleConfig.android.modules.includes('expo.modules.novarefmedia.NovaRefMediaModule'),
+  'Android local module must be registered for Expo autolinking.');
+for (const token of ['AndroidKeyStore', 'AES/GCM/NoPadding', 'setKeySize(256)',
+  'CipherOutputStream', 'MessageDigest.getInstance("SHA-256")', 'context().filesDir',
+  'writeManifestAtomically', 'MAX_ASSET_BYTES', 'deleteAsset']) {
+  assert.ok(nativeVault.includes(token), 'Encrypted Android vault missing safeguard: ' + token);
+}
+assert.ok(!nativeVault.includes('Log.'), 'Evidence data must not be logged by the native vault.');
+assert.ok(!nativeVault.includes('http://') && !nativeVault.includes('https://'),
+  'Native evidence vault must not contain network endpoints.');
+
+console.log('NOVA REF local-only privacy, geometry, and Android vault guardrails: PASS');
