@@ -117,6 +117,7 @@ export default function NewCaseScreen(){
    if(!ledger.verified)throw new Error('The local evidence ledger did not pass integrity verification.');
    setStoredAssets(imported);
    setEvidenceNotice('تم حفظ الحالة في سجل محلي متعدد الحالات محمي بمفتاح HMAC داخل Android Keystore، وربط أدلتها بسلسلة تحقق. الفيديوهات مشفرة محليًا ولم يُرسل أي محتوى إلى خادم. لا يزال محرك الرؤية واستخراج الإطارات غير متاحين، لذلك لم يصدر حكم. / Case and evidence events were committed to the multi-case local HMAC ledger using an Android Keystore key. Videos remain encrypted on-device; no content was sent to a server. Vision inference and frame extraction are still unavailable, so no decision was issued.');
+   router.push({pathname:'/case/[id]',params:{id:caseId}});
   }catch(e){
    if(!ledgerCaseCreated)await Promise.all(imported.map(asset=>localMediaVault.deleteAsset(asset.id).catch(()=>false)));
    Alert.alert(ledgerCaseCreated?'تم إنشاء الحالة لكن تعذر إكمال الحفظ':'تعذر حفظ الحالة محليًا',(e instanceof Error?e.message:'Local save failed')+(ledgerCaseCreated?'\n\nاحتفظنا بالأدلة والسجل ولم نحذف شيئًا. افتح سجل الحالات للتحقق قبل إعادة المحاولة.':''));
