@@ -49,9 +49,18 @@ export default function NewCaseScreen(){
   if(matchDate){const d=new Date(matchDate+'T00:00:00Z');if(!/^\d{4}-\d{2}-\d{2}$/.test(matchDate)||Number.isNaN(d.getTime())||d.toISOString().slice(0,10)!==matchDate)return Alert.alert('تاريخ المباراة غير صحيح','أدخل التاريخ بصيغة YYYY-MM-DD مثل 2024-03-08.');}
   setBusy(true);setEvidenceNotice('');
   try{
-   const draft={version:2,privacyMode:'local_only',title:title.trim(),season:season.trim(),incidentType,competition:competition.trim(),minute:minute?Number(minute):null,matchDate:matchDate||null,context:context.trim(),description:description.trim(),selectedEvidence:assets.map(asset=>({fileName:asset.fileName??null,mimeType:asset.mimeType??null,fileSize:asset.fileSize??null,width:asset.width??null,height:asset.height??null,duration:asset.duration??null})),savedAt:new Date().toISOString(),analysisStatus:'not_started_local_engine_pending'};
-   await AsyncStorage.setItem('nova-ref:local-case-draft:v2',JSON.stringify(draft));
-   setEvidenceNotice('تم حفظ بيانات الحالة كمسودة محلية على الهاتف فقط. لم يتم رفع الفيديو أو الصور أو أي إطارات أو مشتقات. ملفات الوسائط المختارة لم تُنسخ بعد إلى مخزن محلي دائم، ومحرك التحليل المحلي لم يكتمل بعد؛ لذلك لم يصدر أي حكم. / Case metadata saved locally only. No video, image, frame or derivative was uploaded. Selected media has not yet been copied into durable local storage, and the on-device analysis engine is not complete; no decision was issued.');
+   const caseId='case-'+Date.now().toString(36);
+   const imported:LocalEvidenceAsset[]=[];
+   for(const asset of assets){
+    const mime=asset.mimeType||guessMime(asset.fileName||asset.uri);
+    if(!mime.startsWith('video/'))throw new Error('Only video evidence is supported by the encrypted Android vault in this stage.');
+    const saved=await localMediaVault.importVideo(asset.uri,caseId);
+    imported.push({...saved,importedAt:Date.now()});
+   }
+   const draft={version:3,privacyMode:'local_only',caseId,title:title.trim(),season:season.trim(),incidentType,competition:competition.trim(),minute:minute?Number(minute):null,matchDate:matchDate||null,context:context.trim(),description:description.trim(),evidence:imported,savedAt:new Date().toISOString(),analysisStatus:'not_started_local_engine_pending'};
+   await AsyncStorage.setItem('nova-ref:local-case-draft:v3',JSON.stringify(draft));
+   setStoredAssets(imported);
+   setEvidenceNotice('تم نسخ الفيديوهات إلى مساحة التطبيق الخاصة وتشفيرها محليًا، وحُفظت بصمات SHA-256 ومعرّفات الأدلة. لم يُرسل أي محتوى إلى خادم. لا يوجد فك تشفير أو تحليل أو استخراج إطارات حتى الآن، لذلك لم يصدر حكم. / Videos copied into app-private storage and encrypted locally. SHA-256 hashes and evidence IDs were saved. No content was sent to a server. Decryption, analysis and frame extraction are not implemented yet; no decision was issued.');
   }catch(e){Alert.alert('تعذر حفظ المسودة محليًا',e instanceof Error?e.message:'Local save failed');}
   finally{setBusy(false);}
  };
