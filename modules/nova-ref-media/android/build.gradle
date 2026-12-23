@@ -1,0 +1,25 @@
+plugins { id 'com.android.library'; id 'expo-module-gradle-plugin' }
+group = 'expo.modules.novarefmedia'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.novarefmedia"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+  // Keep the existing source layout while exposing the standard Android module entry point
+  // expected by Expo Autolinking (modules/<name>/android/build.gradle).
+  sourceSets {
+    main.java.srcDirs = ["../src/main/java"]
+    test.java.srcDirs = ["../src/test/java"]
+  }
+}
+
+dependencies {
+  implementation "androidx.media3:media3-common:1.5.1"
+  implementation "androidx.media3:media3-datasource:1.5.1"
+  implementation "androidx.media3:media3-exoplayer:1.5.1"
+  implementation "androidx.media3:media3-ui:1.5.1"
+  testImplementation "junit:junit:4.13.2"
+}
