@@ -10,8 +10,10 @@ The selected match video, extracted frames, crops, detections, tracks, measureme
 - The React Native bridge exposes import, list, delete, verify, and vault status operations.
 - Static safeguards exist in `scripts/verify-local-vault.mjs`.
 - The vault is Android-only. iOS support is not implemented.
-- The app does not yet contain a working local detector/tracker, event-time estimator, camera calibration pipeline, multi-case database, or evidence-linked report generator.
-- A hash on a media file does not by itself make a tamper-evident case history. The local ledger still needs authenticated append-only events and crash-safe transactions.
+- The native Android module now provides a multi-case append-only event ledger authenticated with HMAC-SHA256 using a non-exportable Android Keystore key. Events are hash-linked, writes are serialized and atomically replaced, reads verify the chain, and case/evidence metadata is recorded locally.
+- The home workspace lists only cases returned by a verified local ledger; case detail verifies the ledger and each encrypted asset before display.
+- The ledger detects edits, reordering, and deletion within the current file. It does not provide a hardware monotonic counter and cannot prove resistance to restoring an older whole-file backup. Ledger metadata is app-private but is not separately encrypted.
+- The app still does not contain a working local detector/tracker, event-time estimator, camera calibration pipeline, or evidence-linked analysis report generator. The multi-case ledger is an authenticated JSON event log, not yet a SQLite database with schema migrations.
 
 ## Required staged architecture
 
@@ -25,7 +27,7 @@ The selected match video, extracted frames, crops, detections, tracks, measureme
 8. **Law mapping:** use versioned official IFAB source metadata and permitted excerpts only. Record edition, law identifier, source URL, retrieval date, and provenance; do not fabricate citations or reproduce protected text without permission.
 9. **Evidence fusion:** every observation and measurement must link to source video hash, frame hashes, original timestamps, model/runtime versions, transformation parameters, and parent evidence IDs.
 10. **Abstention gate:** use explicit per-incident prerequisites. A passing gate permits expert review only; it never issues an official decision. Missing or conflicting evidence returns a reasoned insufficient-evidence state.
-11. **Local ledger:** use a transactional local database with schema migrations, multiple cases, append-only event records, a Keystore-keyed HMAC/hash chain, integrity verification, and safe recovery.
+11. **Local ledger:** current Android stage uses an app-private JSON event log with multiple cases, append-only HMAC-authenticated events, Keystore key protection, hash chaining, atomic file replacement, serialized writes, and fail-closed verification. Next hardening stage: migrate to SQLite transactions and schema migrations, add authenticated backup/rollback strategy, and add Android device tests.
 12. **Reports:** generate bilingual reports only from persisted, verified evidence. Clearly separate observations, user context, assumptions, technical limits, law references, and review eligibility.
 
 ## Abstention gate v1
@@ -36,6 +38,8 @@ The gate's booleans must be populated only by real validated pipeline outputs. U
 
 ## Release gates
 
+- Static regression checks for the Android ledger, bridge, local case workflow, and remote-path exclusions.
+- Native unit/instrumentation tests for HMAC chain append/verify, tamper detection, key loss, concurrent writes, and interrupted atomic commits.
 - Unit and property tests for every gate condition and offside-specific prerequisite.
 - Android device tests for import, encrypted playback, seeking, app restart, low-storage failure, tamper detection, key-loss handling, and multi-case isolation.
 - Airplane-mode tests and network instrumentation proving no evidence or derived evidence leaves the device.
