@@ -1,66 +1,55 @@
 # NOVA REF encrypted playback architecture (Android)
 
-Status: design baseline only. This document does not claim that encrypted playback is implemented.
+Status: implementation exists on `feature/android-local-evidence-vault`; it is not yet release-verified. The presence of Kotlin source and unit tests is not proof that the native module compiles in the Expo app or that playback works on a physical phone.
 
-## Current state (NRV v1)
+## Implemented on this branch
 
-The Android vault currently stores each imported video as one AES-256-GCM ciphertext file with a 12-byte nonce prefix and a single authentication tag at end-of-stream. `verifyAsset` authenticates the complete ciphertext and compares the decrypted SHA-256 and byte count with the manifest. This format is suitable for whole-file integrity verification, but it is not a safe random-access playback format.
+- Expo native module: `modules/nova-ref-media`, registered as `NovaRefMedia`.
+- Android app-private vault under `filesDir/nova-ref-evidence-v1`.
+- NRV v2 chunked container: a fixed header followed by independently authenticated records. Each record contains a 12-byte AES-GCM nonce, ciphertext, and 16-byte authentication tag.
+- 1 MiB default chunk size, configurable within the parser's bounded 64 KiB–4 MiB range; asset import is capped at 2 GiB.
+- A distinct AES-256 key alias in Android Keystore for v2.
+- SHA-256 and plaintext byte count stored in the app-private manifest and checked by full-asset verification.
+- Media3 `DataSource` reads the required chunk, calls GCM `doFinal()`, and copies bytes to Media3 only after that chunk authenticates. It holds at most one decrypted chunk in its own cache and wipes that cache on replacement/close.
+- Expo native video view connects Media3 playback to the React Native evidence player.
+- Existing v1 verification code and its separate key alias remain in the module; no automatic v1 deletion or migration is implemented.
+- Case intake on this branch imports selected Android videos into the native vault and verifies the imported asset before saving its local case draft.
 
-The current `EvidenceVideoPlayer` uses `expo-video` with the picker URI before import. It does not play the encrypted vault asset. Do not describe this preview as encrypted-vault playback.
+## NRV v2 format and integrity boundary
 
-## Required NRV v2 container
+The current header contains magic, format version, chunk size, plaintext byte count, and chunk count. The parser validates supported bounds and requires the physical file length to match the declared layout before reads.
 
-NRV v2 must be versioned and self-describing. The parser must reject unknown versions, malformed lengths, duplicate chunk indexes, truncated headers, and out-of-range offsets before allocating large buffers.
+Each chunk's GCM additional authenticated data binds the format version, asset UUID, chunk index, plaintext length, and chunk size. The Keystore-generated nonce is stored with that chunk. A chunk is not returned to Media3 until its authentication tag verifies.
 
-- Preserve NRV v1 files and the existing v1 key. Never overwrite or delete a v1 asset during migration.
-- Use a new, separately named Android Keystore AES-256 key alias for v2.
-- Divide source bytes into fixed-size chunks (initial design target: 1 MiB; benchmark and tune before release).
-- Encrypt each chunk independently with AES-256-GCM and a unique 96-bit nonce. Nonce uniqueness under a key is mandatory; do not derive a nonce by truncating an unconstrained counter or reuse a nonce after retries.
-- Authenticate container version, asset UUID, chunk index, plaintext length, and total asset metadata as AAD. The parser must not trust manifest values until authenticated.
-- Store a bounded index/table that maps plaintext byte ranges to ciphertext offsets and authenticated record lengths. Validate every offset and length against the physical file size.
-- Authenticate each chunk fully with `doFinal()` before returning any plaintext bytes to the player. Never stream unauthenticated GCM update output to Media3.
-- Zero temporary plaintext and key-material buffers as soon as practical. Document JVM/runtime copies that cannot be reliably zeroized.
+The manifest also records SHA-256 and plaintext size. `verifyAsset` decrypts and verifies every chunk and compares the reconstructed digest and size with the manifest. Playback authenticates each requested chunk, but it does not perform a full-file SHA-256 pass before every playback session. The manifest is app-private metadata, not a separately signed object. Do not describe the manifest/header as cryptographically signed.
 
-## Playback adapter
+No plaintext temporary media file is intended or used by the vault/player path. Decrypted bytes necessarily exist transiently in process memory and decoder/GPU memory during playback; application-level zeroization cannot guarantee erasure of every runtime copy.
 
-Implement an Android Media3 custom `DataSource` behind the Expo native module. It must support open/read/close, length reporting, arbitrary byte-range seeks, cancellation, and deterministic error propagation. Each read must locate the required encrypted chunk, authenticate it in memory, and only then copy the requested plaintext range to Media3.
+## Current test coverage in source
 
-Do not use a plaintext temporary file, a plaintext cache, a network URL, a pipe that streams unauthenticated plaintext, or an Expo-video URI pointing at the original picker file. No fallback may bypass the vault.
+The checked-in JVM unit tests cover a multi-chunk round trip, individual chunk decryption, full-file verification, a tampered GCM record, truncated header rejection, and wrong asset identity. Static guardrails check that the native view, DataSource and player are wired together.
 
-Prefer Media3's native player integration via an Expo native view/module. Verify exact Media3 and Expo APIs against the versions pinned in the repository before implementation; do not invent method signatures or use floating dependency versions.
+These tests do not yet establish all of the following:
+- Media3 random-seek behavior across chunk boundaries on an actual device.
+- Pause/resume, audio/video synchronization, duration reporting, lifecycle recovery, or decoder compatibility across supported Android versions.
+- v1-to-v2 migration (not implemented).
+- Instrumentation coverage of the native module and player.
+- Runtime proof that no plaintext cache/file is produced by any library path.
+- Runtime network capture proving no media bytes or derived frames leave the device.
 
-## Migration
+## Remaining engineering work before release
 
-Migration is explicit, local, and non-destructive:
-1. Verify the complete NRV v1 GCM tag and source SHA-256.
-2. Decrypt v1 only into bounded in-memory buffers and re-encrypt as NRV v2.
-3. Verify all NRV v2 chunks and the reconstructed SHA-256.
-4. Atomically add the v2 manifest entry and mark the v1 asset as retained/legacy.
-5. Only offer v1 deletion as a separate user-authorized action after successful v2 verification. No automatic deletion.
-
-If the process is interrupted, the v1 source remains intact and any incomplete v2 staging file is ignored or safely cleaned on next startup.
-
-## Required automated tests
-
-- v1 compatibility: valid, truncated, wrong-key, modified ciphertext, modified manifest.
-- v2 round-trip across empty/short/exact-chunk/multi-chunk/large files.
-- Per-chunk tampering, reordering, duplication, truncation, forged offsets/lengths, wrong asset ID, wrong AAD, wrong key.
-- Random reads spanning chunk boundaries, backwards/forwards seeks, repeated seeks, end-of-file, cancellation.
-- Verify that a corrupted chunk never returns plaintext bytes to the DataSource caller.
-- Interrupted import/migration recovery and atomic manifest update.
-- Android instrumentation tests on supported API levels and at least one physical Android device.
-
-## Release gates
-
-Do not mark encrypted playback complete until:
-- CI compiles the native module and runs unit/instrumentation tests.
-- Media3 playback, pause/resume, seek, duration, and audio/video sync work on a physical Android device.
-- A tampered chunk produces a hard playback error and no unauthenticated plaintext is exposed.
-- Storage inspection confirms no plaintext media file/cache is created.
-- Network inspection confirms media bytes and derived frames are not transmitted.
-- Existing NRV v1 assets remain readable and verifiable.
-- Device memory, thermal, battery, and seek-latency measurements meet documented limits.
+1. Compile the Expo app with the native module through the actual Android workflow and inspect the complete Gradle logs.
+2. Add direct `Nrv2Media3DataSource` tests for arbitrary offsets, boundary-spanning reads, backward/forward seeks, EOF, close/reopen, and corrupted chunks. Assert that failed authentication leaves the caller's output buffer unchanged.
+3. Add instrumentation tests for import, process restart, list, verify, playback, seek, pause/resume, audio, and lifecycle teardown.
+4. Test on a physical Android phone. Inspect app-private storage for plaintext artifacts and capture network traffic while importing, listing, verifying, and playing evidence.
+5. Add explicit size, free-space, interrupted-import, and manifest-corruption recovery tests. Keep existing files intact on every failed import.
+6. Benchmark peak memory, seek latency, heat, battery use, and large-file playback.
+7. Design and test a non-destructive v1-to-v2 migration separately before exposing it to users. Never delete v1 data automatically.
+8. Keep iOS explicitly unsupported until an equivalent local encrypted vault and playback implementation is built and tested.
 
 ## Security and product limitations
 
-Android Keystore protects key material at rest but does not make the app immune to a compromised/rooted device, runtime instrumentation, screen recording, or capture of rendered frames. Decrypted frames necessarily exist in decoder/GPU memory during playback. State these limits accurately. NOVA REF is an evidence-analysis aid, not an official VAR system or a substitute for certified match-official procedures.
+Android Keystore protects key material at rest but does not make the app immune to a compromised/rooted device, runtime instrumentation, screen recording, or capture of rendered frames. Decrypted frames necessarily exist in decoder/GPU memory during playback.
+
+NOVA REF is an evidence-analysis aid, not an official VAR system or a substitute for certified match-official procedures. The vault and playback implementation do not themselves constitute an AI vision engine or a referee decision.
