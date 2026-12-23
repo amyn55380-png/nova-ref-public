@@ -64,7 +64,7 @@ jobs:
           build_types = source.index("buildTypes {")
           debug_block = source.index("debug {", build_types)
           insertion = debug_block + len("debug {")
-          source = source[:insertion] + '\\n            applicationIdSuffix ".debug"' + source[insertion:]
+          source = source[:insertion] + '\n            applicationIdSuffix ".debug"' + source[insertion:]
           path.write_text(source)
           PY
           grep -A5 -n 'debug {' android/app/build.gradle | head -8
@@ -131,9 +131,9 @@ jobs:
           fi
           mkdir -p dist
           cp "$APK_PATH" dist/NOVA-REF-TEST-ONLY-com.novaref.app.debug.apk
-          test -s dist/NOVA-REF-DEBUG-ONLY-NOT-FOR-RELEASE.apk
-          unzip -l dist/NOVA-REF-DEBUG-ONLY-NOT-FOR-RELEASE.apk | grep -q 'assets/index.android.bundle' || { echo 'APK is missing the embedded JavaScript bundle; it is not standalone.'; exit 1; }
-          ls -lh dist/NOVA-REF-DEBUG-ONLY-NOT-FOR-RELEASE.apk
+          test -s dist/NOVA-REF-TEST-ONLY-com.novaref.app.debug.apk
+          unzip -l dist/NOVA-REF-TEST-ONLY-com.novaref.app.debug.apk | grep -q 'assets/index.android.bundle' || { echo 'APK is missing the embedded JavaScript bundle; it is not standalone.'; exit 1; }
+          ls -lh dist/NOVA-REF-TEST-ONLY-com.novaref.app.debug.apk
 
       - name: Upload Android build diagnostics
         if: always()
@@ -148,6 +148,6 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: nova-ref-android-test-only
-          path: dist/NOVA-REF-DEBUG-ONLY-NOT-FOR-RELEASE.apk
+          path: dist/NOVA-REF-TEST-ONLY-com.novaref.app.debug.apk
           if-no-files-found: error
           retention-days: 7
