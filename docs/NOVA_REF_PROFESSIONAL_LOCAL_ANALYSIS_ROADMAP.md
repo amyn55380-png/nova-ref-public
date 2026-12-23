@@ -1,0 +1,85 @@
+# NOVA REF — Professional Local Analysis Roadmap
+
+Status: active implementation plan; not a feature-completion or accuracy certificate.
+Base branch: `migration/v5-local-evidence`.
+Working branch: `feat/nova-ref-professional-workspace`.
+
+## Product contract
+
+- NOVA REF analyzes user-selected football incident video; it is not a football news, league, club, or referee-profile product.
+- Original video, extracted frames, thumbnails, audio, embeddings, and all other video-derived evidence stay on the device. No cloud AI, remote video upload, or evidence-bearing analytics requests.
+- Free-first: no paid API dependency, billing requirement, or promise of unlimited compute.
+- No fabricated player identities, shirt numbers, event labels, timestamps, measurements, legal passages, citations, confidence values, or decisions.
+- Every result distinguishes observed evidence, model detections, interpretation, legal reasoning, and human reviewer notes.
+- If prerequisites are missing, return a typed insufficient-evidence state. Offside geometry must use `OFFSIDE_GEOMETRY_NOT_VERIFIABLE` unless camera/pitch calibration, relevant frame timing, player/ball localization, and uncertainty checks all pass.
+- Preserve Android package/bundle identifier `com.novaref.app`, existing release signing identity, and current production installation path. Development builds must remain separately identifiable.
+
+## Experience architecture
+
+1. **Command Home** — premium dark football-intelligence workspace, quick start, local privacy state, recent cases, and clear module navigation.
+2. **Video Intake** — local video picker/player, metadata validation, frame sampling, local archive, integrity verification, and deletion.
+3. **Analysis Room** — staged progress with honest states: media validation, frame decoding, detector readiness, object detection, tracking, incident candidates, evidence validation, law mapping, report generation. A stage cannot show completed unless its output exists and passes validation.
+4. **Evidence Studio** — frame timeline, source timestamp basis, image dimensions, per-file SHA-256, side-by-side frame review, reviewer annotations, and provenance.
+5. **Incident Review** — candidate categories (offside, foul/challenge, handball, penalty, goal/no-goal, violent conduct, DOGSO, ball out), each backed by observable evidence and explicit uncertainty. Candidate detection is not a final referee decision.
+6. **IFAB Law Library** — edition selected by match date and applicable competition implementation; metadata and official links only until reuse rights are documented. No verbatim text or copied assets without permission.
+7. **Decision Review** — technical findings, alternative interpretations, missing evidence, legal applicability, reviewer approval, and audit trail.
+8. **Report Studio** — bilingual Arabic/English PDF with source manifest, evidence timeline, hashes, model/runtime versions, limitations, references, and human-review status.
+
+## Local computer-vision strategy
+
+### Runtime evaluation
+
+- Evaluate `onnxruntime-react-native` as the first cross-platform runtime candidate because its official React Native package documents on-device inference and Expo config-plugin/prebuild integration.
+- Keep MediaPipe Tasks / LiteRT as a native Android/iOS alternative for task-specific object detection and pose pipelines.
+- Do not add a runtime dependency until SDK 58 prebuild, Android debug/release, iOS build feasibility, model loading, offline execution, and app-size/memory impact are tested.
+- Do not ship a generic COCO detector as a football incident classifier. Generic detection may identify broad objects but does not establish football-specific event understanding.
+- Model assets must be versioned, checksummed, licensed for redistribution/use, bundled or imported through an explicit offline flow, and never downloaded silently at analysis time.
+
+### Processing stages
+
+1. Decode video locally and record exact source metadata and timestamp precision.
+2. Select bounded, adaptive frames; keep requested and actual timestamps distinct.
+3. Detect candidate persons, sports ball, and field features only where the selected model supports them.
+4. Track detections across frames with stable track IDs only when continuity metrics pass; do not infer player identity.
+5. Detect candidate events using a separately evaluated temporal model or explicit rule-based evidence pipeline.
+6. Apply event-specific evidence gates. Example: offside requires the relevant second-last-opponent/ball context, playing moment, body-part visibility, pitch orientation, calibration, and uncertainty bounds.
+7. Map only validated observations to the correct IFAB edition and permitted source references.
+8. Produce a structured report; if any mandatory stage fails, downgrade the result to inconclusive or insufficient evidence.
+
+## Quality and safety gates
+
+- Unit tests for evidence provenance, timestamps, hashes, deletion, malformed media, missing frames, and corrupt manifests.
+- Privacy regression tests fail if evidence paths invoke fetch, Supabase Storage, Gemini, or any external network endpoint.
+- Model tests use licensed, documented football footage with event-level ground truth and train/validation/test separation.
+- Report precision/recall, per-class confusion, localization error, tracking continuity, calibration error, and device latency/memory/battery. Do not publish a single accuracy percentage without a documented benchmark.
+- Device tests include offline mode, app restart, low storage, long clips, variable frame rate, rotation, unsupported codecs, thermal throttling, and interruption/retry.
+- Release gates include Android physical-device and iOS physical-device tests, package/signing identity verification, privacy audit, and CI.
+
+## Current verified baseline
+
+- Existing V5 code saves a selected source video and sampled PNG frames in app-private document storage with SHA-256 digests and a versioned manifest.
+- Existing sampling is a bounded sample of up to six requested timestamps; it is not exhaustive analysis and not an event timeline.
+- Current physical-device user test confirmed that the app opens and the user can upload/play a clip. It does not establish offline privacy, frame persistence after restart, or computer-vision accuracy.
+- Football-specific detection, player/ball tracking, event classification, calibrated offside geometry, and verified legal passage ingestion remain incomplete.
+- The old cloud Gemini Edge Function exists in the repository but is not part of the V5 local evidence workflow and must not be wired into it.
+
+## Implementation sequence
+
+- [x] Establish a separate feature branch from the V5 local-evidence branch.
+- [x] Deliver first premium Home workspace redesign without changing account, upload, or evidence-storage behavior.
+- [ ] Build a shared design token/component layer and polish all core screens consistently.
+- [ ] Build Analysis Room state machine backed only by real local stage outputs.
+- [ ] Add offline runtime spike and model compatibility proof before selecting a production model.
+- [ ] Add generic object detection as a clearly labelled technical capability only after model/license/device validation.
+- [ ] Evaluate football-specific ball/player detection and temporal incident models on a documented dataset.
+- [ ] Add event evidence gates and uncertainty-aware result schema.
+- [ ] Add verified IFAB edition/reference mapping and bilingual report provenance.
+- [ ] Complete privacy, performance, accuracy, and physical-device release gates.
+
+## Official technical references
+
+- ONNX Runtime React Native: https://onnxruntime.ai/docs/get-started/with-javascript/react-native.html
+- ONNX Runtime mobile development: https://onnxruntime.ai/docs/tutorials/mobile/
+- MediaPipe Object Detector: https://developers.google.com/edge/mediapipe/solutions/vision/object_detector
+- MediaPipe Android setup: https://developers.google.com/edge/mediapipe/solutions/setup_android
+- Android on-device ML overview: https://developer.android.com/ai/overview
