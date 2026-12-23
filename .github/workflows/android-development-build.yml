@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - feature/android-local-evidence-vault
+      - feature/nova-ref-v4-local-first
 
 permissions:
   contents: read
