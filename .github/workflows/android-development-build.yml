@@ -1,6 +1,8 @@
 name: NOVA REF Android DEBUG only (not for release installation)
 
 on:
+  push:
+    branches: [migration/v5-local-evidence]
   workflow_dispatch:
 
 permissions:
