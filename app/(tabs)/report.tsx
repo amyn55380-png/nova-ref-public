@@ -2,6 +2,7 @@ import {useCallback,useEffect,useMemo,useState} from 'react';
 import {ActivityIndicator,Alert,Linking,ScrollView,Text,TouchableOpacity,View} from 'react-native';
 import {useFocusEffect} from 'expo-router';
 import {supabase} from '@/lib/supabase';
+import {listLocalEvidence} from '@/lib/localEvidence';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 
@@ -50,7 +51,7 @@ export default function ReportScreen(){
  useFocusEffect(useCallback(()=>{load()},[load]));
  const latest=useMemo(()=>{const m=new Map<string,AnalysisRow>();for(const a of analyses)if(!m.has(a.case_id))m.set(a.case_id,a);return m},[analyses]);
  const chosen=cases.find(c=>c.id===selected)||null,analysis=selected?latest.get(selected)||null:null;
- useEffect(()=>{if(selected&&supabase){supabase.from('case_evidence').select('id,original_filename,mime_type,size_bytes,created_at').eq('case_id',selected).order('created_at',{ascending:true}).then(({data})=>setEvidence((data??[]) as EvidenceRow[]));}else setEvidence([])},[selected]);
+ useEffect(()=>{let active=true;if(selected){listLocalEvidence(selected).then(data=>{if(active)setEvidence(data as EvidenceRow[])}).catch(()=>{if(active)setEvidence([])});}else setEvidence([]);return()=>{active=false}},[selected]);
  const exportPdf=async()=>{if(!chosen||!analysis){Alert.alert('لا يمكن إنشاء التقرير','لا توجد نتيجة تحليل محفوظة لهذه الحالة.');return;}setBusy(true);try{const html=buildHtml(chosen,analysis,evidence);const file=await Print.printToFileAsync({html,base64:false});if(await Sharing.isAvailableAsync())await Sharing.shareAsync(file.uri,{mimeType:'application/pdf',dialogTitle:'NOVA REF · Final Analysis Report'});else Alert.alert('تم إنشاء PDF','تم إنشاء ملف التقرير على الجهاز: '+file.uri);}catch(e){Alert.alert('تعذر إنشاء التقرير',e instanceof Error?e.message:'PDF generation failed');}finally{setBusy(false)}};
  const panel={backgroundColor:C.panel,borderWidth:1,borderColor:C.line,borderRadius:16,padding:15,gap:9} as const;
  const line=(label:string,value:unknown)=><View style={{gap:3}}><Text style={{color:C.muted,fontSize:11,fontWeight:'800'}}>{label}</Text><Text style={{color:C.white,lineHeight:22}}>{display(value)}</Text></View>;
