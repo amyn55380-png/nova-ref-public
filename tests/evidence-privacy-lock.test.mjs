@@ -43,7 +43,7 @@ test("the UI does not claim referee analysis is already available", () => {
 });
 
 test("legacy case details cannot download remote media or invoke cloud AI", () => {
-  assert.doesNotMatch(caseDetails, /functions\\.invoke|createSignedUrl|consent_to_google_gemini|grantConsentAndAnalyze|retryAnalysis/);
+  assert.doesNotMatch(caseDetails, /functions\.invoke|createSignedUrl|consent_to_google_gemini|grantConsentAndAnalyze|retryAnalysis/);
   assert.match(caseDetails, /LOCAL-ONLY PRIVACY LOCK/);
 });
 
@@ -51,10 +51,10 @@ test("legacy Edge Function fails closed before any network or database operation
   const handler = cloudFunction.slice(cloudFunction.indexOf("Deno.serve(async"));
   assert.match(handler, /LOCAL_ONLY_PRIVACY_LOCK/);
   assert.match(handler, /status: 410/);
-  assert.doesNotMatch(cloudFunction, /generativelanguage\\.googleapis\\.com|createClient|storage\\.from|fetchGemini/);
+  assert.doesNotMatch(cloudFunction, /generativelanguage\.googleapis\.com|createClient|storage\.from|fetchGemini/);
 });
 
 test("the database worker schedule is removed by the privacy migration", () => {
-  assert.match(privacyMigration, /cron\\.unschedule/);
+  assert.match(privacyMigration, /cron\.unschedule/);
   assert.match(privacyMigration, /local_only_privacy_lock/);
 });
