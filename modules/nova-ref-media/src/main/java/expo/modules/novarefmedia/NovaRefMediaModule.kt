@@ -30,6 +30,7 @@ class NovaRefMediaModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("NovaRefMedia")
     View(NovaRefEncryptedVideoView::class) {
+      Name("NovaRefEncryptedVideoView")
       Prop("assetId") { view: NovaRefEncryptedVideoView, assetId: String? ->
         view.setAssetId(assetId)
       }
