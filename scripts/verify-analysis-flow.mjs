@@ -15,7 +15,7 @@ assert.ok(!intake.includes('consentToAI') && !intake.includes('google-gemini-evi
 const localEvidence = fs.readFileSync('src/lib/localEvidence.ts', 'utf8');
 assert.ok(localEvidence.includes('FileSystem.documentDirectory') && localEvidence.includes('FileSystem.copyAsync'), 'Evidence must be copied to persistent app-private device storage.');
 assert.ok(localEvidence.includes('AsyncStorage.setItem(MANIFEST_KEY'), 'Local evidence references must survive app restarts.');
-assert.ok(!/fetch\\s*\\(|storage\\.from|functions\\.invoke|generativelanguage\\.googleapis\\.com/.test(localEvidence), 'The local evidence module must not contain network or cloud-storage calls.');
+assert.ok(!/fetch\s*\(|storage\.from|functions\.invoke|generativelanguage\.googleapis\.com/.test(localEvidence), 'The local evidence module must not contain network or cloud-storage calls.');
 assert.ok(detail.includes('listLocalEvidence') && !detail.includes("storage.from('case-evidence')"), 'Case details must read evidence only from the local manifest.');
 assert.ok(report.includes('listLocalEvidence') && !report.includes("from('case_evidence')"), 'Reports must use the local evidence manifest rather than remote media metadata.');
 const account = fs.readFileSync('app/(tabs)/account.tsx', 'utf8');
