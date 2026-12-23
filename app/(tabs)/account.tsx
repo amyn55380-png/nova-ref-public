@@ -1,119 +1,181 @@
-import {useEffect,useState} from 'react';
-import {Alert,Text,TextInput,TouchableOpacity,View,ActivityIndicator,Switch} from 'react-native';
-import {supabase} from '@/lib/supabase';
+import { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import * as Linking from 'expo-linking';
+import { supabase } from '@/lib/supabase';
 
-export default function AccountScreen(){
- const [email,setEmail]=useState<string|null>(null);
- const [formEmail,setFormEmail]=useState('');
- const [password,setPassword]=useState('');
- const [ageConfirmed,setAgeConfirmed]=useState(false);
- const [attestationSaved,setAttestationSaved]=useState(false);
- const [busy,setBusy]=useState(false);
+const C = { bg: '#070C16', panel: '#101B2B', panel2: '#14243A', line: '#2A405B', mint: '#78E2D0', white: '#F5F8FC', muted: '#A9B8CC', amber: '#F4C879', red: '#FF8D91' };
+const AUTH_REDIRECT = Linking.createURL('auth/callback');
+type Mode = 'signin' | 'signup';
+function friendlyError(message: string) {
+  const m = message.toLowerCase();
+  if (m.includes('invalid login credentials')) return 'البريد أو كلمة المرور غير صحيحة. راجع البيانات أو استخدم استعادة كلمة المرور.';
+  if (m.includes('email not confirmed')) return 'الحساب موجود، لكن البريد لم يُؤكَّد بعد. أعد إرسال رسالة التأكيد.';
+  if (m.includes('already registered') || m.includes('user already registered')) return 'هذا البريد مسجل بالفعل. انتقل إلى تسجيل الدخول أو استعادة كلمة المرور.';
+  if (m.includes('email_address_not_authorized')) return 'خدمة البريد الافتراضية في Supabase لا تسمح بالإرسال لهذا العنوان. يلزم إعداد SMTP مخصص مجاني/متاح.';
+  if (m.includes('over_email_send_rate_limit') || m.includes('rate limit')) return 'تم بلوغ حد إرسال الرسائل مؤقتًا. انتظر قبل إعادة المحاولة؛ لا تضغط الإرسال بشكل متكرر.';
+  if (m.includes('network') || m.includes('fetch')) return 'تعذر الاتصال بالخدمة. تحقق من الإنترنت ثم حاول مرة أخرى.';
+  if (m.includes('password')) return 'كلمة المرور لا تطابق متطلبات الأمان. استخدم 8 أحرف على الأقل.';
+  return message;
+}
+export default function AccountScreen() {
+  const [mode, setMode] = useState<Mode>('signup');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [ageConfirmed, setAgeConfirmed] = useState(false);
+  const [professionalConfirmed, setProfessionalConfirmed] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [noticeError, setNoticeError] = useState(false);
+  const normalizedEmail = useMemo(() => email.trim().toLowerCase(), [email]);
+  const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail);
+  const validPassword = password.length >= 8;
 
- useEffect(()=>{
-  if(!supabase)return;
-  let mounted=true;
-  const applyUser=(user:any)=>{
-   if(!mounted)return;
-   setEmail(user?.email??null);
-   const confirmed=user?.user_metadata?.age_confirmed_18_plus===true&&user?.user_metadata?.professional_use_confirmed===true;
-   setAgeConfirmed(confirmed);
-   setAttestationSaved(confirmed);
+  useEffect(() => {
+    if (!supabase) return;
+    let mounted = true;
+    const apply = (user: any) => {
+      if (!mounted) return;
+      setUserEmail(user?.email ?? null);
+      const metadata = user?.user_metadata ?? {};
+      setAgeConfirmed(metadata.age_confirmed_18_plus === true);
+      setProfessionalConfirmed(metadata.professional_use_confirmed === true);
+    };
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => apply(session?.user ?? null));
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (!mounted) return;
+      if (error) setNotice('تعذر استعادة جلسة الدخول. حاول تسجيل الدخول مجددًا.');
+      else apply(data.session?.user ?? null);
+    });
+    return () => { mounted = false; subscription.unsubscribe(); };
+  }, []);
+
+  const setMessage = (message: string, isError = false) => { setNotice(message); setNoticeError(isError); };
+  const submitAuth = async () => {
+    if (!supabase) return setMessage('خدمة الحساب غير مهيأة. راجع إعدادات Supabase.', true);
+    if (!validEmail) return setMessage('أدخل بريدًا إلكترونيًا صحيحًا.', true);
+    if (!validPassword) return setMessage('كلمة المرور يجب ألا تقل عن 8 أحرف.', true);
+    setBusy(true); setMessage('');
+    try {
+      const result = mode === 'signup'
+        ? await supabase.auth.signUp({ email: normalizedEmail, password, options: { emailRedirectTo: AUTH_REDIRECT } })
+        : await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
+      if (result.error) { setMessage(friendlyError(result.error.message), true); return; }
+      if (mode === 'signup' && !result.data.session) {
+        setMessage('تم إنشاء طلب الحساب. افتح أحدث رسالة تأكيد في بريدك واضغط رابط التأكيد للعودة إلى NOVA REF. إذا لم تصل الرسالة، استخدم «إعادة إرسال التأكيد» أدناه.');
+      } else {
+        setUserEmail(result.data.user?.email ?? normalizedEmail);
+        setMessage('تم تسجيل الدخول بنجاح. مرحبًا بك في NOVA REF.');
+      }
+      setPassword('');
+    } catch (e) {
+      setMessage(friendlyError(e instanceof Error ? e.message : 'Unknown error'), true);
+    } finally { setBusy(false); }
   };
-  const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>applyUser(session?.user??null));
-  supabase.auth.getSession().then(({data,error})=>{
-   if(error){if(mounted)Alert.alert('تعذر التحقق من الجلسة','افتح الحساب وسجّل الدخول مرة أخرى. / Please sign in again.');return;}
-   applyUser(data.session?.user??null);
-  });
-  return ()=>{mounted=false;subscription.unsubscribe();};
- },[]);
 
- const handleAgeConfirmationChange=async(value:boolean)=>{
-  setAgeConfirmed(value);setAttestationSaved(false);
-  if(!value&&supabase&&email){
-   setBusy(true);
-   const {error}=await supabase.auth.updateUser({data:{
-    age_confirmed_18_plus:false,
-    professional_use_confirmed:false,
-    professional_use_confirmed_at:null
-   }});
-   setBusy(false);
-   if(error){setAgeConfirmed(true);setAttestationSaved(true);Alert.alert('تعذر إلغاء التأكيد',error.message);}
-   else setAttestationSaved(true);
-  }
- };
+  const resend = async () => {
+    if (!supabase) return setMessage('خدمة الحساب غير مهيأة.', true);
+    if (!validEmail) return setMessage('اكتب البريد الذي استخدمته عند إنشاء الحساب أولًا.', true);
+    setBusy(true); setMessage('');
+    try {
+      const { error } = await supabase.auth.resend({ type: 'signup', email: normalizedEmail, options: { emailRedirectTo: AUTH_REDIRECT } });
+      if (error) setMessage(friendlyError(error.message), true);
+      else setMessage('تم قبول طلب إعادة الإرسال. افحص Inbox وSpam/Junk، وانتظر قليلًا قبل طلب رسالة أخرى.');
+    } catch (e) { setMessage(friendlyError(e instanceof Error ? e.message : 'Unknown error'), true); }
+    finally { setBusy(false); }
+  };
 
- const persistAttestation=async()=>{
-  if(!supabase||!ageConfirmed)return Alert.alert('تأكيد مطلوب','يجب تأكيد أن عمرك 18 عاماً أو أكثر وأن الاستخدام مهني.');
-  setBusy(true);
-  const {data,error}=await supabase.auth.updateUser({data:{
-   age_confirmed_18_plus:true,
-   professional_use_confirmed:true,
-   professional_use_confirmed_at:new Date().toISOString()
-  }});
-  setBusy(false);
-  if(error)Alert.alert('تعذر حفظ التأكيد',error.message);
-  else{setAttestationSaved(true);setEmail(data.user?.email??email);Alert.alert('تم الحفظ','تم حفظ تأكيد العمر والاستخدام المهني في حسابك.');}
- };
+  const recover = async () => {
+    if (!supabase) return setMessage('خدمة الحساب غير مهيأة.', true);
+    if (!validEmail) return setMessage('أدخل بريد الحساب أولًا لاستعادة كلمة المرور.', true);
+    setBusy(true); setMessage('');
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, { redirectTo: AUTH_REDIRECT });
+      if (error) setMessage(friendlyError(error.message), true);
+      else setMessage('إذا كان البريد مسجلًا، ستصلك رسالة استعادة. افحص Inbox وSpam/Junk ثم افتح الرابط على الهاتف.');
+    } catch (e) { setMessage(friendlyError(e instanceof Error ? e.message : 'Unknown error'), true); }
+    finally { setBusy(false); }
+  };
 
- const auth=async(mode:'in'|'up')=>{
-  if(!supabase)return Alert.alert('الإعداد غير مكتمل','Configure Supabase first.');
-  if(!ageConfirmed)return Alert.alert('تأكيد العمر والاستخدام','NOVA REF Gemini features require users aged 18+ and professional/business refereeing use.');
-  if(!formEmail.trim()||password.length<8)return Alert.alert('بيانات ناقصة','Enter email and password (8+ characters).');
-  setBusy(true);
-  const metadata={age_confirmed_18_plus:true,professional_use_confirmed:true,professional_use_confirmed_at:new Date().toISOString()};
-  const result=mode==='in'
-   ?await supabase.auth.signInWithPassword({email:formEmail.trim(),password})
-   :await supabase.auth.signUp({email:formEmail.trim(),password,options:{data:metadata}});
-  if(!result.error&&result.data.session&&mode==='in'){
-   const update=await supabase.auth.updateUser({data:metadata});
-   if(update.error){setBusy(false);Alert.alert('تعذر حفظ التأكيد',update.error.message);return;}
-  }
-  setBusy(false);
-  if(result.error)Alert.alert('تعذر إتمام العملية',result.error.message);
-  else if(result.data.session){setEmail(result.data.user?.email??null);setAttestationSaved(true);}
-  else Alert.alert('تحقق من بريدك','Check your email to confirm your account.');
- };
+  const saveAttestation = async (age: boolean, professional: boolean) => {
+    setAgeConfirmed(age); setProfessionalConfirmed(professional);
+    if (!supabase || !userEmail) return;
+    setBusy(true);
+    const { error } = await supabase.auth.updateUser({ data: {
+      age_confirmed_18_plus: age,
+      professional_use_confirmed: professional,
+      professional_use_confirmed_at: age && professional ? new Date().toISOString() : null
+    }});
+    setBusy(false);
+    if (error) setMessage(friendlyError(error.message), true);
+    else setMessage('تم حفظ إعدادات أهلية ميزات Gemini. لا يؤثر ذلك على تسجيل الدخول أو حسابك.');
+  };
 
- const resendConfirmation=async()=>{
-  if(!supabase)return Alert.alert('الإعداد غير مكتمل','Supabase is not configured.');
-  const target=formEmail.trim();
-  if(!target||!target.includes('@'))return Alert.alert('البريد الإلكتروني مطلوب','اكتبي البريد المستخدم عند إنشاء الحساب أولاً. / Enter the email used for signup.');
-  setBusy(true);
-  const {error}=await supabase.auth.resend({type:'signup',email:target});
-  setBusy(false);
-  if(error){
-   const rateLimited=error.message.toLowerCase().includes('after')||error.message.toLowerCase().includes('rate limit');
-   Alert.alert('تعذر إعادة الإرسال',rateLimited?'تم طلب رسالة مؤخرًا. انتظري دقيقة تقريبًا قبل المحاولة مرة أخرى. / A confirmation email was requested recently. Wait about a minute before retrying.':error.message);
-  }else Alert.alert('تم طلب رسالة التأكيد','تحققي من Inbox وSpam/Junk. افتحي أحدث رسالة من Supabase واضغطي رابط التأكيد مرة واحدة. / Check Inbox and Spam/Junk, then open the newest Supabase confirmation email.');
- };
+  const signOut = async () => {
+    if (!supabase) return;
+    setBusy(true);
+    const { error } = await supabase.auth.signOut();
+    setBusy(false);
+    if (error) setMessage(friendlyError(error.message), true);
+    else { setUserEmail(null); setAgeConfirmed(false); setProfessionalConfirmed(false); setMessage('تم تسجيل الخروج بأمان.'); }
+  };
 
- const signOut=async()=>{
-  const {error}=await supabase?.auth.signOut()??{};
-  if(error)Alert.alert('Error',error.message);
-  else{setEmail(null);setAttestationSaved(false);setAgeConfirmed(false);}
- };
-
- const input={backgroundColor:'#111B2B',borderColor:'#293A52',borderWidth:1,borderRadius:12,color:'white',padding:14};
- return <View style={{flex:1,backgroundColor:'#080D18',padding:24,paddingTop:65,gap:18}}>
-  <Text style={{color:'#70D6C5',fontWeight:'800',letterSpacing:2}}>NOVA REF</Text>
-  <Text style={{color:'white',fontSize:28,fontWeight:'900'}}>الحساب / Account</Text>
-  <View style={{backgroundColor:'#111B2B',borderRadius:12,padding:14,flexDirection:'row',alignItems:'center',gap:10}}>
-   <Switch value={ageConfirmed} onValueChange={handleAgeConfirmationChange} trackColor={{false:'#42516A',true:'#70D6C5'}} thumbColor={ageConfirmed?'#08111D':'#DCE6F4'}/>
-   <Text style={{color:'#DCE6F4',flex:1,fontSize:12,lineHeight:19}}>أؤكد أن عمري 18 عاماً أو أكثر وأن استخدامي لـ NOVA REF مهني أو تجاري في تحليل التحكيم، وليس استخداماً استهلاكياً عاماً. / I confirm I am 18+ and use NOVA REF for professional or business refereeing analysis, not general consumer use.</Text>
-  </View>
-  {email?<>
-   <Text style={{color:'#AAB8CC'}}>{email}</Text>
-   {!attestationSaved&&<TouchableOpacity disabled={busy} onPress={persistAttestation} style={{backgroundColor:'#70D6C5',padding:15,borderRadius:12,alignItems:'center'}}>{busy?<ActivityIndicator/>:<Text style={{color:'#08111D',fontWeight:'900'}}>حفظ تأكيد العمر والاستخدام / Save attestation</Text>}</TouchableOpacity>}
-   <TouchableOpacity onPress={signOut} style={{backgroundColor:'#26364C',padding:15,borderRadius:12}}><Text style={{color:'white',textAlign:'center'}}>تسجيل الخروج / Sign out</Text></TouchableOpacity>
-  </>:<>
-   <TextInput value={formEmail} onChangeText={setFormEmail} autoCapitalize="none" keyboardType="email-address" placeholder="Email" placeholderTextColor="#71819A" style={input}/>
-   <TextInput value={password} onChangeText={setPassword} secureTextEntry placeholder="Password (8+ characters)" placeholderTextColor="#71819A" style={input}/>
-   <TouchableOpacity disabled={busy} onPress={()=>auth('in')} style={{backgroundColor:'#70D6C5',padding:15,borderRadius:12,alignItems:'center'}}>{busy?<ActivityIndicator/>:<Text style={{color:'#08111D',fontWeight:'900'}}>تسجيل الدخول / Sign in</Text>}</TouchableOpacity>
-   <TouchableOpacity disabled={busy} onPress={()=>auth('up')} style={{backgroundColor:'#26364C',padding:15,borderRadius:12,alignItems:'center'}}><Text style={{color:'white',fontWeight:'800'}}>إنشاء حساب / Create account</Text></TouchableOpacity>
-   <TouchableOpacity disabled={busy} onPress={resendConfirmation} style={{borderColor:'#70D6C5',borderWidth:1,padding:14,borderRadius:12,alignItems:'center'}}>{busy?<ActivityIndicator/>:<Text style={{color:'#70D6C5',fontWeight:'800'}}>إعادة إرسال رسالة التأكيد / Resend confirmation email</Text>}</TouchableOpacity>
-  </>}
-  <Text style={{color:'#71819A',lineHeight:22}}>Gemini API use is restricted to adults and professional/business purposes under Google's Additional Terms. Free-tier submissions may be used to improve Google products and may be reviewed by humans. / استخدام Gemini API مقصور على البالغين ولأغراض مهنية أو تجارية وفق شروط Google. قد تستخدم Google مدخلات الخطة المجانية لتحسين منتجاتها وقد يراجعها أشخاص.</Text>
-  <Text style={{color:'#71819A',lineHeight:22}}>Supabase Auth. Configure email confirmation and redirect URLs before launch.</Text>
- </View>;
+  const fieldStyle = { backgroundColor: '#0B1422', borderColor: C.line, borderWidth: 1, borderRadius: 14, color: C.white, paddingHorizontal: 15, paddingVertical: 15, fontSize: 15 } as const;
+  const actionStyle = { backgroundColor: C.mint, paddingVertical: 16, borderRadius: 14, alignItems: 'center' as const };
+  const secondaryStyle = { backgroundColor: C.panel2, borderColor: C.line, borderWidth: 1, paddingVertical: 14, borderRadius: 14, alignItems: 'center' as const };
+  return <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 22, paddingTop: 56, paddingBottom: 48, gap: 18 }}>
+      <View style={{ gap: 7 }}>
+        <Text style={{ color: C.mint, fontWeight: '900', letterSpacing: 3, fontSize: 12 }}>NOVA REF · SECURE IDENTITY</Text>
+        <Text style={{ color: C.white, fontSize: 30, fontWeight: '900' }}>مرحبًا بك</Text>
+        <Text style={{ color: C.muted, fontSize: 15 }}>حساب واحد للوصول إلى مساحة عملك التحكيمية.</Text>
+        <Text style={{ color: C.muted, fontSize: 12, letterSpacing: 1 }}>WELCOME TO YOUR REFEREE INTELLIGENCE WORKSPACE</Text>
+      </View>
+      <View style={{ backgroundColor: C.panel, borderColor: C.line, borderWidth: 1, borderRadius: 22, padding: 18, gap: 15 }}>
+        {userEmail ? <>
+          <View style={{ alignItems: 'center', gap: 8, paddingVertical: 10 }}>
+            <View style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: '#173B3B', alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: C.mint, fontSize: 25, fontWeight: '900' }}>✓</Text></View>
+            <Text style={{ color: C.white, fontSize: 20, fontWeight: '900' }}>تم تسجيل الدخول</Text>
+            <Text style={{ color: C.muted }}>{userEmail}</Text>
+          </View>
+          <View style={{ backgroundColor: '#0B1422', borderRadius: 15, padding: 14, gap: 12 }}>
+            <Text style={{ color: C.white, fontWeight: '800' }}>أهلية ميزات Gemini / GEMINI ELIGIBILITY</Text>
+            <Text style={{ color: C.muted, fontSize: 12, lineHeight: 19 }}>هذه التأكيدات تخص ميزات Gemini فقط، ولا تمنع إنشاء الحساب أو تسجيل الدخول. لا تُرسل فيديوهاتك إلى Gemini؛ معالجة الفيديو تظل محلية وفق سياسة التطبيق.</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Switch value={ageConfirmed} onValueChange={v => saveAttestation(v, professionalConfirmed)} trackColor={{ false: '#42516A', true: C.mint }} /><Text style={{ color: C.white, flex: 1 }}>أؤكد أن عمري 18 عامًا أو أكثر / I am 18+</Text></View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Switch value={professionalConfirmed} onValueChange={v => saveAttestation(ageConfirmed, v)} trackColor={{ false: '#42516A', true: C.mint }} /><Text style={{ color: C.white, flex: 1 }}>استخدام مهني أو تجاري / Professional or business use</Text></View>
+          </View>
+          <TouchableOpacity disabled={busy} onPress={signOut} style={secondaryStyle}>{busy ? <ActivityIndicator color={C.mint}/> : <Text style={{ color: C.white, fontWeight: '800' }}>تسجيل الخروج / SIGN OUT</Text>}</TouchableOpacity>
+        </> : <>
+          <View style={{ flexDirection: 'row', backgroundColor: '#0A1422', borderRadius: 13, padding: 4, gap: 4 }}>
+            <TouchableOpacity onPress={() => { setMode('signup'); setMessage(''); }} style={{ flex: 1, padding: 12, borderRadius: 10, backgroundColor: mode === 'signup' ? C.mint : 'transparent', alignItems: 'center' }}><Text style={{ color: mode === 'signup' ? '#06151B' : C.muted, fontWeight: '900' }}>إنشاء حساب</Text></TouchableOpacity>
+            <TouchableOpacity onPress={() => { setMode('signin'); setMessage(''); }} style={{ flex: 1, padding: 12, borderRadius: 10, backgroundColor: mode === 'signin' ? C.mint : 'transparent', alignItems: 'center' }}><Text style={{ color: mode === 'signin' ? '#06151B' : C.muted, fontWeight: '900' }}>تسجيل الدخول</Text></TouchableOpacity>
+          </View>
+          <View style={{ gap: 7 }}>
+            <Text style={{ color: C.white, fontWeight: '800' }}>البريد الإلكتروني / EMAIL</Text>
+            <TextInput value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="emailAddress" autoComplete="email" placeholder="name@example.com" placeholderTextColor="#72839B" style={fieldStyle} editable={!busy}/>
+          </View>
+          <View style={{ gap: 7 }}>
+            <Text style={{ color: C.white, fontWeight: '800' }}>كلمة المرور / PASSWORD</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <TextInput value={password} onChangeText={setPassword} secureTextEntry={!showPassword} autoCapitalize="none" autoCorrect={false} textContentType={mode === 'signup' ? 'newPassword' : 'password'} autoComplete={mode === 'signup' ? 'new-password' : 'password'} placeholder="8 أحرف على الأقل" placeholderTextColor="#72839B" style={[fieldStyle, { flex: 1 }]} editable={!busy}/>
+              <TouchableOpacity onPress={() => setShowPassword(v => !v)} style={{ padding: 12, backgroundColor: C.panel2, borderRadius: 12 }}><Text style={{ color: C.mint, fontWeight: '800' }}>{showPassword ? 'إخفاء' : 'إظهار'}</Text></TouchableOpacity>
+            </View>
+            <Text style={{ color: C.muted, fontSize: 11 }}>استخدم 8 أحرف على الأقل، ولا تشارك كلمة المرور مع أي شخص.</Text>
+          </View>
+          <TouchableOpacity disabled={busy} onPress={submitAuth} style={[actionStyle, { opacity: busy ? 0.7 : 1 }]}>{busy ? <ActivityIndicator color="#06151B"/> : <Text style={{ color: '#06151B', fontWeight: '900', fontSize: 15 }}>{mode === 'signup' ? 'إنشاء حساب آمن / CREATE ACCOUNT' : 'دخول إلى حسابي / SIGN IN'}</Text>}</TouchableOpacity>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <TouchableOpacity disabled={busy} onPress={recover} style={[secondaryStyle, { flex: 1 }]}><Text style={{ color: C.white, fontWeight: '800', fontSize: 12 }}>نسيت كلمة المرور؟</Text></TouchableOpacity>
+            <TouchableOpacity disabled={busy} onPress={resend} style={[secondaryStyle, { flex: 1 }]}><Text style={{ color: C.mint, fontWeight: '800', fontSize: 12 }}>إعادة إرسال التأكيد</Text></TouchableOpacity>
+          </View>
+          <Text style={{ color: C.muted, fontSize: 11, lineHeight: 18 }}>بعد إنشاء الحساب، افتح رسالة التأكيد على هذا الهاتف للعودة تلقائيًا إلى التطبيق. افحص البريد غير الهام إذا لم تجدها.</Text>
+        </>}
+        {!!notice && <View style={{ backgroundColor: noticeError ? '#3A2028' : '#12332F', borderColor: noticeError ? '#80424A' : '#28675C', borderWidth: 1, borderRadius: 13, padding: 13 }}><Text style={{ color: noticeError ? '#FFC2C4' : C.mint, lineHeight: 21 }}>{notice}</Text></View>}
+      </View>
+      <View style={{ gap: 7 }}>
+        <Text style={{ color: C.amber, fontWeight: '900', fontSize: 12 }}>خصوصيتك أولًا / PRIVACY FIRST</Text>
+        <Text style={{ color: C.muted, fontSize: 12, lineHeight: 20 }}>تُستخدم خدمة الحساب لإدارة الهوية والجلسة فقط. فيديوهات المباريات وإطارات الأدلة لا تُرسل إلى خادم المصادقة أو أي خدمة AI خارجية.</Text>
+      </View>
+    </ScrollView>
+  </KeyboardAvoidingView>;
 }
