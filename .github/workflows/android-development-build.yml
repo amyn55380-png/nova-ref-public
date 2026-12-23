@@ -127,15 +127,15 @@ jobs:
           KEYSTORE="$RUNNER_TEMP/nova-ref-debug.keystore"
           SIGNED_APK="$RUNNER_TEMP/nova-ref-debug-signed.apk"
           test -x "$BUILD_TOOLS/apksigner"
-          keytool -genkeypair -noprompt \\
-            -keystore "$KEYSTORE" -storetype JKS \\
-            -storepass android -keypass android \\
-            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \\
+          keytool -genkeypair -noprompt \
+            -keystore "$KEYSTORE" -storetype JKS \
+            -storepass android -keypass android \
+            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=NOVA REF Development,O=NOVA REF,C=EG"
-          "$BUILD_TOOLS/apksigner" sign \\
-            --ks "$KEYSTORE" --ks-type JKS \\
-            --ks-key-alias androiddebugkey \\
-            --ks-pass pass:android --key-pass pass:android \\
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks "$KEYSTORE" --ks-type JKS \
+            --ks-key-alias androiddebugkey \
+            --ks-pass pass:android --key-pass pass:android \
             --out "$SIGNED_APK" "$APK"
           mv "$SIGNED_APK" "$APK"
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
