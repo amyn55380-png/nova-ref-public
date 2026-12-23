@@ -165,7 +165,8 @@ class NovaRefMediaModule : Module() {
       return mapOf("assetId" to assetId, "verified" to true,
         "verifiedBytes" to verified.plaintextBytes, "sha256" to verified.sha256, "integrity" to "valid")
     }
-\n    val expectedFileName = "$assetId.nrv"
+
+    val expectedFileName = "$assetId.nrv"
     require(metadata.optString("fileName") == expectedFileName) { "Invalid evidence file reference" }
     val encryptedFile = File(vaultDir(), expectedFileName)
     require(encryptedFile.isFile && encryptedFile.length() > NONCE_BYTES) { "Encrypted evidence file is missing or truncated" }
