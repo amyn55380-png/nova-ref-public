@@ -24,6 +24,18 @@ jobs:
         run: npx expo-doctor
       - name: Verify evidence and citation guardrails
         run: npm run verify:analysis-flow
+      - name: Diagnose exact TypeScript source before checking
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "HEAD=$(git rev-parse HEAD)"
+          echo "INDEX_FILE_SHA256=$(sha256sum 'app/(tabs)/index.tsx' | cut -d' ' -f1)"
+          echo "TRACKED_FILE_DIFF:"
+          git diff -- 'app/(tabs)/index.tsx' || true
+          echo "LINE_6_VISIBLE:"
+          sed -n '6p' 'app/(tabs)/index.tsx'
+          echo "LINE_6_CODEPOINTS:"
+          node -e "const fs=require('fs');const s=fs.readFileSync('app/(tabs)/index.tsx','utf8').split(/\\r?\\n/)[5]||'';console.log([...s].map((c,i)=>i+1+':U+'+c.codePointAt(0).toString(16).toUpperCase().padStart(4,'0')).join(' '))"
       - name: TypeScript check
         run: npm run typecheck
 
