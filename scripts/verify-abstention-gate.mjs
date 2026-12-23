@@ -39,4 +39,9 @@ const offsideReadyForReview = evaluateEvidenceGate({
 assert.equal(offsideReadyForReview.status, 'ELIGIBLE_FOR_EXPERT_REVIEW');
 assert.equal(offsideReadyForReview.canIssueDecision, false);
 
+const unsupportedType = evaluateEvidenceGate({ incidentType: 'penalty', ...common });
+assert.equal(unsupportedType.status, 'INSUFFICIENT_EVIDENCE');
+assert.ok(unsupportedType.missingRequirements.includes('INCIDENT_TYPE_UNSUPPORTED'));
+assert.equal(unsupportedType.canIssueDecision, false);
+
 console.log('NOVA REF evidence abstention gate: PASS');
