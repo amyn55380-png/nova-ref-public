@@ -157,6 +157,9 @@ class NovaRefMediaModule : Module() {
   private fun appendLedgerEvent(caseId: String, eventType: String, payloadJson: String): Map<String, Any> {
     require(caseId.isNotBlank() && caseId.length <= 128) { "Invalid case identifier" }
     require(eventType.matches(Regex("[A-Z][A-Z0-9_]{1,63}"))) { "Invalid ledger event type" }
+    require(payloadJson.length <= 262144) { "Ledger event payload is too large" }
+    require(ledger.length() < 10000) { "Local evidence ledger reached its safe event limit" }
+    require(ledgerFile().length() <= 16L * 1024L * 1024L) { "Local evidence ledger reached its safe storage limit" }
     val payload = org.json.JSONObject(payloadJson).toString()
     val ledger = readLedger()
     val key = getOrCreateLedgerKey()
