@@ -1,13 +1,13 @@
-import {useEffect,useState} from 'react';
+import {useCallback,useState} from 'react';
 import {ScrollView,Text,TouchableOpacity,View} from 'react-native';
-import {Link} from 'expo-router';
+import {Link,useFocusEffect} from 'expo-router';
 import {localMediaVault,type LocalCaseRecord} from '../../src/native/local-media-vault';
 
 const C={bg:'#070C16',panel:'#101A2A',panelAlt:'#142238,line:'#263A53',mint:'#74E0CD',white:'#F4F7FC',muted:'#A8B6C9',amber:'#F4C978',blue:'#8FB8FF'};
 export default function HomeScreen(){
  const [cases,setCases]=useState<LocalCaseRecord[]>([]);
  const [ledgerStatus,setLedgerStatus]=useState('جارٍ التحقق من سجل الأدلة المحلي… / Verifying local ledger…');
- useEffect(()=>{
+ useFocusEffect(useCallback(()=>{
   let active=true;
   (async()=>{
    try{
@@ -20,7 +20,7 @@ export default function HomeScreen(){
    }
   })();
   return()=>{active=false};
- },[]);
+ },[]));
  const panel={backgroundColor:C.panel,borderWidth:1,borderColor:C.line,borderRadius:20,padding:17,gap:10} as const;
  const action=(href:'/(tabs)/case'|'/(tabs)/truth-room'|'/(tabs)/report'|'/(tabs)/account',eyebrow:string,title:string,description:string,accent:string)=><Link href={href} asChild><TouchableOpacity accessibilityRole="button" style={[panel,{flex:1,minWidth:'46%',borderColor:accent+'66'}]}><Text style={{color:accent,fontSize:10,fontWeight:'900',letterSpacing:1}}>{eyebrow}</Text><Text style={{color:C.white,fontSize:16,fontWeight:'900'}}>{title}</Text><Text style={{color:C.muted,fontSize:12,lineHeight:18}}>{description}</Text></TouchableOpacity></Link>;
  return <ScrollView style={{flex:1,backgroundColor:C.bg}} contentContainerStyle={{padding:20,paddingTop:58,paddingBottom:42,gap:18}}>
