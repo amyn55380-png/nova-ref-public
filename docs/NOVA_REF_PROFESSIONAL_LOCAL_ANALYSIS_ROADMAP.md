@@ -46,7 +46,7 @@ Working branch: `feat/nova-ref-professional-workspace`.
 7. Map only validated observations to the correct IFAB edition and permitted source references.
 8. Produce a structured report; if any mandatory stage fails, downgrade the result to inconclusive or insufficient evidence.
 
-## Quality and safety gates
+## Runtime decision log\n\n- ONNX Runtime React Native 1.24.3 is not approved for installation in this branch yet. npm currently lists 1.24.3, while a September 2026 upstream discussion reports the Gradle `VersionNumber` issue and recommends patching the dependency until a fixed package is published. A separate upstream issue reports dynamic Maven resolution for the Android native runtime. Avoid an unpinned native ML dependency in a release-critical app.\n- MediaPipe Tasks is the next Android-native spike candidate. The official setup guide documents Android SDK 28+ and native Tasks Vision dependencies; feasibility must be proven in the existing Expo prebuild pipeline before implementation.\n\n## Quality and safety gates
 
 - Unit tests for evidence provenance, timestamps, hashes, deletion, malformed media, missing frames, and corrupt manifests.
 - Privacy regression tests fail if evidence paths invoke fetch, Supabase Storage, Gemini, or any external network endpoint.
