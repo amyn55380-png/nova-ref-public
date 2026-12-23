@@ -53,6 +53,44 @@ jobs:
       - name: Generate clean native Android project
         run: npx expo prebuild --clean --platform android
 
+      # Give this diagnostic build its own Android identity so it can be
+      # installed alongside any existing NOVA REF package without replacing it.
+      - name: Isolate development app identity
+        working-directory: android/app
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          gradle = Path("build.gradle")
+          text = gradle.read_text()
+          updated, count = re.subn(
+              r'(applicationId\\s+")[^"]+(")',
+              r'\\g<1>com.novaref.dev\\g<2>',
+              text,
+              count=1
+          )
+          if count != 1:
+              raise SystemExit("Could not find exactly one Android applicationId; refusing to guess.")
+          gradle.write_text(updated)
+          strings = Path("src/main/res/values/strings.xml")
+          if strings.exists():
+              value = strings.read_text()
+              value, label_count = re.subn(
+                  r'(<string name="app_name">)[^<]*(</string>)',
+                  r'\\g<1>NOVA REF DEV\\g<2>',
+                  value,
+                  count=1
+              )
+              if label_count != 1:
+                  raise SystemExit("Could not safely update Android app label.")
+              strings.write_text(value)
+          print("Development applicationId: com.novaref.dev")
+          print("Development app label: NOVA REF DEV")
+          PY
+          grep -n 'applicationId' build.gradle
+
       # A phone-first standalone APK needs its JavaScript bundle embedded.
       - name: Limit native build to Android phones
         working-directory: android
@@ -146,26 +184,23 @@ jobs:
           echo 'Verified NRV2 encrypted vault and Media3 classes are packaged in the APK.'
           ls -lh dist/NOVA-REF-DEBUG-ONLY-NOT-FOR-RELEASE.apk
 
-      # Gradle's output must be explicitly signed before it is offered for installation.
-      # This ephemeral debug key is for development only and is never uploaded.
-      - name: Sign debug APK and verify Android package signature
+      # assembleDebug is already signed with the Android debug certificate.
+      # Keep that standard debug signature; do not re-sign the APK with a newly
+      # generated key, which would make repeated installs harder to diagnose.
+      - name: Verify debug APK package identity and signature
         shell: bash
         run: |
           set -euo pipefail
           APK="dist/NOVA-REF-DEBUG-ONLY-NOT-FOR-RELEASE.apk"
           BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
-          KEYSTORE="$RUNNER_TEMP/nova-ref-debug.keystore"
-          SIGNED_APK="$RUNNER_TEMP/nova-ref-debug-signed.apk"
-          trap 'rm -f "$KEYSTORE" "$SIGNED_APK"' EXIT
-          test -x "$BUILD_TOOLS/apksigner"
-          keytool -genkeypair -noprompt -keystore "$KEYSTORE" -storetype JKS -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=NOVA REF Development,O=NOVA REF,C=EG"
-          "$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-type JKS --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out "$SIGNED_APK" "$APK"
-          mv "$SIGNED_APK" "$APK"
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
+          BADGING="$BUILD_TOOLS/aapt" dump badging "$APK"
+          echo "$BADGING" | grep -F "package: name='com.novaref.dev'"
+          echo "$BADGING" | grep -F "application-label:'NOVA REF DEV'"
           unzip -t "$APK" >/dev/null
-          echo "Verified signed debug APK: $APK"
           sha256sum "$APK"
-
+          echo "Verified isolated NOVA REF DEV debug APK."
+          
       - name: Upload Android build diagnostics
         if: always()
         uses: actions/upload-artifact@v7
