@@ -109,7 +109,7 @@ assert.ok(detail.includes('evidence_integrity') && detail.includes('missing_evid
 
 
 const localRoom = fs.readFileSync('app/(tabs)/analysis.tsx', 'utf8');
-assert.doesNotMatch(localRoom, /supabase|gemini|functions\\.invoke|storage\\.from|fetch\\s*\\(/i,
+assert.doesNotMatch(localRoom, /supabase|gemini|functions\.invoke|storage\.from|fetch\s*\(/i,
   'The local Analysis Room must not call cloud AI, Supabase, or network upload paths.');
 assert.match(localRoom, /listLocalEvidence/);
 assert.match(localRoom, /verifyLocalEvidence/);
