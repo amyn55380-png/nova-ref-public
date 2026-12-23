@@ -6,6 +6,8 @@ const source = fs.readFileSync(nativePath, 'utf8');
 const config = JSON.parse(fs.readFileSync('modules/nova-ref-media/expo-module.config.json', 'utf8'));
 const bridge = fs.readFileSync('src/native/local-media-vault.ts', 'utf8');
 const caseScreen = fs.readFileSync('app/(tabs)/case.tsx', 'utf8');
+assert.ok(caseScreen.includes("localMediaVault.listAssets(draft.caseId)"), 'Case screen must restore persisted local vault assets after restart.');
+assert.ok(caseScreen.includes('localMediaVault.verifyAsset(asset.id)'), 'Restored local evidence must pass integrity verification.');
 
 assert.deepEqual(config.platforms, ['android']);
 assert.ok(config.android.modules.includes('expo.modules.novarefmedia.NovaRefMediaModule'));
