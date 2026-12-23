@@ -31,6 +31,7 @@ class NovaRefMediaModule : Module() {
     AsyncFunction("importVideo") { sourceUri: String, caseId: String -> importVideo(sourceUri, caseId) }
     AsyncFunction("listAssets") { caseId: String -> listAssets(caseId) }
     AsyncFunction("deleteAsset") { assetId: String -> deleteAsset(assetId) }
+    AsyncFunction("verifyAsset") { assetId: String -> verifyAsset(assetId) }
     AsyncFunction("getVaultStatus") {
       mapOf("storage" to "app-private", "encryption" to "AES-256-GCM",
         "keyProtection" to "Android Keystore", "networkTransfer" to "never", "ready" to true)
@@ -149,6 +150,55 @@ class NovaRefMediaModule : Module() {
         "importedAt" to item.getLong("importedAt")))
     }
     return output
+  }
+
+  /** Decrypts only in memory, verifies the GCM tag and source SHA-256, and never writes plaintext. */
+  private fun verifyAsset(assetId: String): Map<String, Any> {
+    require(assetId.matches(Regex("[a-f0-9-]{36}"))) { "Invalid evidence identifier" }
+    val manifest = readManifest()
+    var item: org.json.JSONObject? = null
+    for (i in 0 until manifest.length()) {
+      val candidate = manifest.getJSONObject(i)
+      if (candidate.optString("id") == assetId) { item = candidate; break }
+    }
+    val metadata = item ?: throw IllegalArgumentException("Evidence asset was not found")
+    val expectedFileName = "$assetId.nrv"
+    require(metadata.optString("fileName") == expectedFileName) { "Invalid evidence file reference" }
+    val encryptedFile = File(vaultDir(), expectedFileName)
+    require(encryptedFile.isFile && encryptedFile.length() > NONCE_BYTES) { "Encrypted evidence file is missing or truncated" }
+
+    val digest = MessageDigest.getInstance("SHA-256")
+    var verifiedBytes = 0L
+    encryptedFile.inputStream().buffered().use { input ->
+      val nonce = ByteArray(NONCE_BYTES)
+      var nonceOffset = 0
+      while (nonceOffset < nonce.size) {
+        val count = input.read(nonce, nonceOffset, nonce.size - nonceOffset)
+        if (count < 0) throw IllegalStateException("Encrypted evidence nonce is truncated")
+        nonceOffset += count
+      }
+      val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+      cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), javax.crypto.spec.GCMParameterSpec(128, nonce))
+      javax.crypto.CipherInputStream(input, cipher).use { decrypted ->
+        val buffer = ByteArray(BUFFER_SIZE)
+        while (true) {
+          val count = decrypted.read(buffer)
+          if (count < 0) break
+          digest.update(buffer, 0, count)
+          verifiedBytes += count
+        }
+      }
+    }
+    val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
+    val expectedSha = metadata.getString("sha256")
+    val expectedSize = metadata.getLong("sizeBytes")
+    val valid = verifiedBytes == expectedSize && MessageDigest.isEqual(
+      actualSha.toByteArray(Charsets.US_ASCII),
+      expectedSha.toByteArray(Charsets.US_ASCII)
+    )
+    return mapOf("assetId" to assetId, "verified" to valid,
+      "verifiedBytes" to verifiedBytes, "sha256" to actualSha,
+      "integrity" to if (valid) "valid" else "mismatch")
   }
 
   private fun deleteAsset(assetId: String): Boolean {
