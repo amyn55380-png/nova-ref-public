@@ -76,8 +76,8 @@ class NovaRefMediaModule : Module() {
       stream.write(manifest.toString().toByteArray(Charsets.UTF_8))
       stream.fd.sync()
     }
-    if (target.exists() && !target.delete()) { temp.delete(); throw IllegalStateException("Could not replace evidence manifest") }
-    if (!temp.renameTo(target)) { temp.delete(); throw IllegalStateException("Could not commit evidence manifest") }
+    // On Android/Linux rename replaces the existing target atomically on the same filesystem.
+    if (!temp.renameTo(target)) { temp.delete(); throw IllegalStateException("Could not atomically commit evidence manifest") }
   }
 
   private fun importVideo(sourceUri: String, caseId: String): Map<String, Any> {
