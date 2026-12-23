@@ -62,7 +62,10 @@ export default function NewCaseScreen(){
    await AsyncStorage.setItem('nova-ref:local-case-draft:v3',JSON.stringify(draft));
    setStoredAssets(imported);
    setEvidenceNotice('تم نسخ الفيديوهات إلى مساحة التطبيق الخاصة وتشفيرها محليًا، وحُفظت بصمات SHA-256 ومعرّفات الأدلة. لم يُرسل أي محتوى إلى خادم. لا يوجد فك تشفير أو تحليل أو استخراج إطارات حتى الآن، لذلك لم يصدر حكم. / Videos copied into app-private storage and encrypted locally. SHA-256 hashes and evidence IDs were saved. No content was sent to a server. Decryption, analysis and frame extraction are not implemented yet; no decision was issued.');
-  }catch(e){\n   await Promise.all(imported.map(asset=>localMediaVault.deleteAsset(asset.id).catch(()=>false)));\n   Alert.alert('تعذر حفظ المسودة محليًا',e instanceof Error?e.message:'Local save failed');\n  }
+  }catch(e){
+   await Promise.all(imported.map(asset=>localMediaVault.deleteAsset(asset.id).catch(()=>false)));
+   Alert.alert('تعذر حفظ المسودة محليًا',e instanceof Error?e.message:'Local save failed');
+  }
   finally{setBusy(false);}
  };
  return <ScrollView style={{flex:1,backgroundColor:'#080D18'}} contentContainerStyle={{padding:22,paddingTop:60,paddingBottom:40,gap:18}}>
