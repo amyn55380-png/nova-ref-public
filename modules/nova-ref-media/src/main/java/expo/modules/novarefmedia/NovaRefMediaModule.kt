@@ -179,14 +179,24 @@ class NovaRefMediaModule : Module() {
       }
       val cipher = Cipher.getInstance("AES/GCM/NoPadding")
       cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), javax.crypto.spec.GCMParameterSpec(128, nonce))
-      javax.crypto.CipherInputStream(input, cipher).use { decrypted ->
-        val buffer = ByteArray(BUFFER_SIZE)
-        while (true) {
-          val count = decrypted.read(buffer)
-          if (count < 0) break
-          digest.update(buffer, 0, count)
-          verifiedBytes += count
+      // Process ciphertext incrementally, but call doFinal explicitly so a bad GCM tag
+      // cannot be mistaken for a clean end-of-stream by a stream wrapper.
+      val buffer = ByteArray(BUFFER_SIZE)
+      while (true) {
+        val count = input.read(buffer)
+        if (count < 0) break
+        val plaintext = cipher.update(buffer, 0, count)
+        if (plaintext != null && plaintext.isNotEmpty()) {
+          digest.update(plaintext)
+          verifiedBytes += plaintext.size
+          plaintext.fill(0)
         }
+      }
+      val finalPlaintext = cipher.doFinal() // Authenticates the GCM tag; throws on tampering.
+      if (finalPlaintext.isNotEmpty()) {
+        digest.update(finalPlaintext)
+        verifiedBytes += finalPlaintext.size
+        finalPlaintext.fill(0)
       }
     }
     val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
