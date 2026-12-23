@@ -4,7 +4,7 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { Platform, Text, View } from 'react-native';
 
 type EncryptedNativeProps = { assetId: string; style?: object };
-const EncryptedNativeView = requireNativeView<EncryptedNativeProps>('NovaRefMedia');
+const EncryptedNativeView = requireNativeView<EncryptedNativeProps>('NovaRefEncryptedVideoView');
 
 type Props = { uri?: string; assetId?: string; fileName: string };
 
