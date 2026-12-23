@@ -12,7 +12,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "NOVA REF needs access to select match evidence you choose to upload."
+          "photosPermission": "NOVA REF accesses only the match evidence you select to save locally on this device."
         }
       ]
     ],
