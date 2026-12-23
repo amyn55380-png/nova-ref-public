@@ -1,13 +1,9 @@
+import { Platform } from 'react-native';
 import { requireNativeModule } from 'expo-modules-core';
 
 export type LocalEvidenceAsset = {
-  id: string;
-  caseId: string;
-  mimeType: string;
-  sizeBytes: number;
-  sha256: string;
-  encryptedAtRest: true;
-  importedAt: number;
+  id: string; caseId: string; mimeType: string; sizeBytes: number;
+  sha256: string; encryptedAtRest: true; importedAt: number;
 };
 
 type NativeVault = {
@@ -23,15 +19,18 @@ type NativeVault = {
   }>;
 };
 
-const NativeVaultModule = requireNativeModule<NativeVault>('NovaRefMedia');
+function nativeVault(): NativeVault {
+  if (Platform.OS !== 'android') throw new Error('The NOVA REF encrypted evidence vault is currently Android-only.');
+  return requireNativeModule<NativeVault>('NovaRefMedia');
+}
 
 export const localMediaVault = {
   importVideo(sourceUri: string, caseId: string) {
     if (!/^(content|file):\/\//i.test(sourceUri)) throw new Error('A local Android video URI is required.');
     if (!caseId.trim()) throw new Error('A case identifier is required.');
-    return NativeVaultModule.importVideo(sourceUri, caseId);
+    return nativeVault().importVideo(sourceUri, caseId);
   },
-  listAssets(caseId = '') { return NativeVaultModule.listAssets(caseId); },
-  deleteAsset(assetId: string) { return NativeVaultModule.deleteAsset(assetId); },
-  getStatus() { return NativeVaultModule.getVaultStatus(); },
+  listAssets(caseId = '') { return nativeVault().listAssets(caseId); },
+  deleteAsset(assetId: string) { return nativeVault().deleteAsset(assetId); },
+  getStatus() { return nativeVault().getVaultStatus(); },
 };
