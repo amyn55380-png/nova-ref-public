@@ -19,7 +19,7 @@ assert.deepEqual(config.platforms, ['android']);
 assert.ok(config.android.modules.includes('expo.modules.novarefmedia.NovaRefMediaModule'));
 for (const token of ['AndroidKeyStore', 'AES/GCM/NoPadding', 'setKeySize(256)',
   'CipherOutputStream', 'MessageDigest.getInstance("SHA-256")', 'context().filesDir',
-  'writeManifestAtomically', 'MAX_ASSET_BYTES', 'deleteAsset', 'verifyAsset', 'GCMParameterSpec', 'cipher.update(buffer, 0, count)', 'cipher.doFinal()', 'Authenticates the GCM tag']) {
+  'writeManifestAtomically', 'MAX_ASSET_BYTES', 'deleteAsset', 'verifyAsset', 'GCMParameterSpec', 'cipher.update(buffer, 0, count)', 'cipher.doFinal(plain, 0, used)', 'Authenticates the GCM tag']) {
   assert.ok(source.includes(token), 'Native vault missing safeguard: ' + token);
 }
 for (const token of ['sourceUri', 'requireNativeModule', 'importVideo', 'listAssets', 'deleteAsset', 'verifyAsset']) {
