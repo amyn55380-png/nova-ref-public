@@ -3,7 +3,7 @@ import {ScrollView,Text,TouchableOpacity,View} from 'react-native';
 import {Link,useFocusEffect} from 'expo-router';
 import {localMediaVault,type LocalCaseRecord} from '../../src/native/local-media-vault';
 
-const C={bg:'#070C16',panel:'#101A2A',panelAlt:'#142238,line:'#263A53',mint:'#74E0CD',white:'#F4F7FC',muted:'#A8B6C9',amber:'#F4C978',blue:'#8FB8FF'};
+const C={bg:'#070C16',panel:'#101A2A',panelAlt:'#142238',line:'#263A53',mint:'#74E0CD',white:'#F4F7FC',muted:'#A8B6C9',amber:'#F4C978',blue:'#8FB8FF'};
 export default function HomeScreen(){
  const [cases,setCases]=useState<LocalCaseRecord[]>([]);
  const [ledgerStatus,setLedgerStatus]=useState('جارٍ التحقق من سجل الأدلة المحلي… / Verifying local ledger…');
