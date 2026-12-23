@@ -154,6 +154,7 @@ class NovaRefMediaModule : Module() {
     return verifyLedgerInternal(ledger, getOrCreateLedgerKey())
   }
 
+  @Synchronized
   private fun appendLedgerEvent(caseId: String, eventType: String, payloadJson: String): Map<String, Any> {
     require(caseId.isNotBlank() && caseId.length <= 128) { "Invalid case identifier" }
     require(eventType.matches(Regex("[A-Z][A-Z0-9_]{1,63}"))) { "Invalid ledger event type" }
@@ -188,8 +189,10 @@ class NovaRefMediaModule : Module() {
     return mapOf("sequence" to sequence, "eventHash" to eventHash, "timestamp" to timestamp)
   }
 
+  @Synchronized
   private fun createCase(caseId: String, title: String, incidentType: String, createdAt: Long): Map<String, Any> {
     require(title.isNotBlank() && title.length <= 240) { "Invalid case title" }
+    require(createdAt >= 0L) { "Invalid case creation timestamp" }
     require(incidentType in setOf("penalty", "handball", "offside", "red_card", "foul", "goal_review", "var", "misconduct", "other")) {
       "Unsupported incident type"
     }
