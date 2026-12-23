@@ -194,7 +194,7 @@ jobs:
           APK="dist/NOVA-REF-DEBUG-ONLY-NOT-FOR-RELEASE.apk"
           BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
-          BADGING="$BUILD_TOOLS/aapt" dump badging "$APK"
+          BADGING="$("$BUILD_TOOLS/aapt" dump badging "$APK")"
           echo "$BADGING" | grep -F "package: name='com.novaref.dev'"
           echo "$BADGING" | grep -F "application-label:'NOVA REF DEV'"
           unzip -t "$APK" >/dev/null
