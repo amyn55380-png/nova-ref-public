@@ -90,6 +90,7 @@ class NovaRefMediaModule : Module() {
   private fun readLedger(): org.json.JSONArray {
     val file = ledgerFile()
     if (!file.exists()) return org.json.JSONArray()
+    if (file.length() > 16L * 1024L * 1024L) throw IllegalStateException("Evidence ledger exceeds the safe read limit")
     return try { org.json.JSONArray(file.readText(Charsets.UTF_8)) }
     catch (_: Exception) { throw IllegalStateException("Evidence ledger is damaged; refusing unsafe recovery") }
   }
@@ -116,9 +117,12 @@ class NovaRefMediaModule : Module() {
     MessageDigest.getInstance("SHA-256").digest(message.toByteArray(Charsets.UTF_8))
       .joinToString("") { "%02x".format(it) }
 
+  private fun signingField(value: String): String = "${value.toByteArray(Charsets.UTF_8).size}:$value"
+
   private fun eventSigningPayload(sequence: Long, caseId: String, eventType: String,
     timestamp: Long, payload: String, previousHash: String): String =
-    listOf(sequence.toString(), caseId, eventType, timestamp.toString(), payload, previousHash).joinToString("|")
+    listOf(sequence.toString(), caseId, eventType, timestamp.toString(), payload, previousHash)
+      .joinToString("") { signingField(it) }
 
   private fun verifyLedgerInternal(ledger: org.json.JSONArray, key: SecretKey): Map<String, Any> {
     var previousHash = "0".repeat(64)
