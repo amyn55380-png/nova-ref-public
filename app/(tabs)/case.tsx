@@ -4,6 +4,7 @@ import {router} from 'expo-router';
 import {Alert,ScrollView,Text,TextInput,TouchableOpacity,View,ActivityIndicator} from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import EvidenceVideoPlayer from '../../components/EvidenceVideoPlayer';
+import {localMediaVault, type LocalEvidenceAsset} from '../../src/native/local-media-vault';
 
 type Analysis={video_analysis_status?:string;video_filenames?:string[];video_observations?:{file_name?:string;timestamp:string;observation:string;visibility:string}[];image_analysis_status?:string;image_filenames?:string[];image_observations?:{file_name:string;observation:string;visibility:string}[];evidence_integrity?:{file_name:string;sha256:string;algorithm:string;scope:string}[];analysis_mode?:'official_grounded'|'editorial_preliminary';official_law_status?:string;summary:string;applicable_law:string;facts_assumed:string[];missing_evidence:string[];reasoning:string[];outcome:string;confidence:string;citations:{source_title:string;source_url:string;pinpoint:string;passage_hash:string}[];disclaimer:string};
 function guessMime(name:string){const ext=name.toLowerCase().split('.').pop();return ext==='mp4'?'video/mp4':ext==='mov'?'video/quicktime':ext==='jpg'||ext==='jpeg'?'image/jpeg':ext==='png'?'image/png':ext==='webp'?'image/webp':''}
@@ -11,7 +12,7 @@ function formatDuration(milliseconds?:number|null){if(milliseconds==null||!Numbe
 function formatBytes(bytes?:number|null){if(bytes==null||!Number.isFinite(bytes)||bytes<0)return 'غير متاح / N/A';return bytes>=1024*1024?(bytes/1024/1024).toFixed(1)+' MB':(bytes/1024).toFixed(0)+' KB'}
 export default function NewCaseScreen(){
  const [title,setTitle]=useState(''),[season,setSeason]=useState('2026/27'),[matchDate,setMatchDate]=useState(''),[incidentType,setIncidentType]=useState('other'),[competition,setCompetition]=useState(''),[minute,setMinute]=useState(''),[context,setContext]=useState(''),[description,setDescription]=useState('');
- const [assets,setAssets]=useState<ImagePicker.ImagePickerAsset[]>([]),[busy,setBusy]=useState(false),[analysis,setAnalysis]=useState<Analysis|null>(null),[evidenceNotice,setEvidenceNotice]=useState(''),[draftReady,setDraftReady]=useState(false);
+ const [assets,setAssets]=useState<ImagePicker.ImagePickerAsset[]>([]),[storedAssets,setStoredAssets]=useState<LocalEvidenceAsset[]>([]),[busy,setBusy]=useState(false),[analysis,setAnalysis]=useState<Analysis|null>(null),[evidenceNotice,setEvidenceNotice]=useState(''),[draftReady,setDraftReady]=useState(false);
  const DRAFT_KEY='nova-ref:new-case-draft:v1';
  useEffect(()=>{
   let active=true;
@@ -39,7 +40,7 @@ export default function NewCaseScreen(){
   AsyncStorage.setItem(DRAFT_KEY,JSON.stringify({title,season,matchDate,incidentType,competition,minute,context,description})).catch(()=>{});
  },[draftReady,title,season,matchDate,incidentType,competition,minute,context,description]);
  const field=(label:string,value:string,set:(v:string)=>void,multiline=false,keyboardType:'default'|'numeric'='default')=><View style={{gap:7}}><Text style={{color:'#DCE6F4',fontWeight:'700'}}>{label}</Text><TextInput value={value} onChangeText={set} keyboardType={keyboardType} multiline={multiline} textAlignVertical={multiline?'top':'center'} placeholderTextColor="#71819A" style={{backgroundColor:'#111B2B',borderColor:'#293A52',borderWidth:1,borderRadius:12,color:'white',padding:13,minHeight:multiline?125:48}}/></View>;
- const chooseEvidence=async()=>{const permission=await ImagePicker.requestMediaLibraryPermissionsAsync();if(!permission.granted){Alert.alert('إذن مطلوب','اسمح بالوصول إلى الصور والفيديوهات التي تختارها لإرفاق أدلة الحالة.');return;}const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images','videos'],allowsMultipleSelection:true,selectionLimit:4,quality:0.8});if(!result.canceled)setAssets(result.assets)};
+ const chooseEvidence=async()=>{const permission=await ImagePicker.requestMediaLibraryPermissionsAsync();if(!permission.granted){Alert.alert('إذن مطلوب','اسمح بالوصول إلى الفيديوهات التي تختارها لإرفاق أدلة الحالة.');return;}const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:['videos'],allowsMultipleSelection:true,selectionLimit:4,quality:1});if(!result.canceled){setAssets(result.assets);setEvidenceNotice('تم اختيار الفيديوهات. عند حفظ الحالة ستُنسخ إلى مخزن التطبيق الخاص وتُشفّر محليًا قبل تأكيد الحفظ. / Videos selected. Saving the case will copy them into app-private storage and encrypt them locally.')}};
  const submit=async()=>{
   if(!title.trim()||description.trim().length<30||!season.trim())return Alert.alert('بيانات ناقصة','أدخل عنوان الحالة والموسم ووصفاً لا يقل عن 30 حرفاً.');
   const validIncidentTypes=['penalty','handball','offside','red_card','foul','goal_review','var','misconduct','other'];
@@ -87,27 +88,27 @@ export default function NewCaseScreen(){
   {field('وصف الواقعة / Incident description',description,setDescription,true)}
   <View style={{backgroundColor:'#111B2B',borderColor:'#293A52',borderWidth:1,borderRadius:14,padding:14,gap:10}}>
    <Text style={{color:'white',fontWeight:'800'}}>أدلة الحالة / Case evidence</Text>
-   <Text style={{color:'#AAB8CC',fontSize:12,lineHeight:19}}>يمكن إرفاق حتى 4 صور أو فيديوهات مدعومة. يمكنك اختيار الوسائط لمعاينتها على الهاتف. لا تُرفع الملفات أو الإطارات أو المشتقات؛ التخزين المحلي الدائم والتحليل الآلي لم يكتمل تنفيذهما بعد.</Text>
-   <TouchableOpacity onPress={chooseEvidence} disabled={busy} style={{borderWidth:1,borderColor:'#70D6C5',padding:13,borderRadius:10,alignItems:'center'}}><Text style={{color:'#70D6C5',fontWeight:'800'}}>اختيار صور أو فيديو / Choose media</Text></TouchableOpacity>
+   <Text style={{color:'#AAB8CC',fontSize:12,lineHeight:19}}>يمكن اختيار حتى 4 فيديوهات. عند حفظ الحالة تُنسخ الفيديوهات إلى مساحة التطبيق الخاصة وتُشفّر باستخدام Android Keystore. لا يتم رفع الفيديو أو مشتقاته. الصور الثابتة غير مدعومة في هذا المسار حاليًا.</Text>
+   <TouchableOpacity onPress={chooseEvidence} disabled={busy} style={{borderWidth:1,borderColor:'#70D6C5',padding:13,borderRadius:10,alignItems:'center'}}><Text style={{color:'#70D6C5',fontWeight:'800'}}>اختيار فيديوهات / Choose videos</Text></TouchableOpacity>
    {assets.length>0&&<View style={{gap:9}}>
     <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}>
      <Text style={{color:'#70D6C5',fontSize:12,fontWeight:'800'}}>ملخص الأدلة المختارة / SELECTED EVIDENCE</Text>
-     <Text style={{color:'#AAB8CC',fontSize:11}}>{assets.length}/4 ملفات · {formatBytes(assets.reduce((sum,a)=>sum+(a.fileSize??0),0))} / 50 MB</Text>
+     <Text style={{color:'#AAB8CC',fontSize:11}}>{assets.length}/4 ملفات · {formatBytes(assets.reduce((sum,a)=>sum+(a.fileSize??0),0))}</Text>
     </View>
     {assets.map((asset,index)=>{const mime=asset.mimeType||guessMime(asset.fileName||asset.uri);const isVideo=mime.startsWith('video/');return <View key={asset.assetId||asset.uri} style={{backgroundColor:'#0B1422',borderColor:'#293A52',borderWidth:1,borderRadius:11,padding:11,gap:5}}>
      <View style={{flexDirection:'row',alignItems:'center',gap:8}}>
-      <Text style={{color:'#70D6C5',fontWeight:'900'}}>{isVideo?'▶':'▧'}</Text>
+      <Text style={{color:'#70D6C5',fontWeight:'900'}}>▶</Text>
       <Text numberOfLines={1} style={{color:'#FFFFFF',fontWeight:'700',flex:1,fontSize:12}}>{index+1}. {asset.fileName||asset.uri.split('/').pop()}</Text>
-      <Text style={{color:'#AAB8CC',fontSize:10}}>{isVideo?'VIDEO':'IMAGE'}</Text>
+      <Text style={{color:'#AAB8CC',fontSize:10}}>VIDEO</Text>
      </View>
      <Text style={{color:'#AAB8CC',fontSize:11}}>الحجم: {formatBytes(asset.fileSize)} · الأبعاد: {asset.width||'؟'} × {asset.height||'؟'} · النوع: {mime||'غير معروف'}</Text>
      {isVideo&&<Text style={{color:'#AAB8CC',fontSize:11}}>المدة: {formatDuration(asset.duration)} · لا تعني بيانات الملف أن التحليل اكتمل أو أن التوقيتات دقيقة إطارًا بإطار.</Text>}
      {isVideo&&<EvidenceVideoPlayer uri={asset.uri} fileName={asset.fileName||'evidence video'} />}
     </View>})}
-    <Text style={{color:'#F2C879',fontSize:11,lineHeight:18}}>يمكن تشغيل الفيديو ومراجعته باستخدام أدوات المشغل، بما فيها التقديم والإيقاف والملء الكامل للشاشة. لا تتوفر حتى الآن مراجعة إطارًا بإطار أو قصّ المقطع؛ ولا يعني تشغيل الفيديو أن التحليل قد اكتمل.</Text>
+    <Text style={{color:'#F2C879',fontSize:11,lineHeight:18}}>تظهر الفيديوهات المختارة للمعاينة قبل الحفظ. بعد الحفظ سيحتفظ التطبيق بنسخة مشفرة داخل مساحة التطبيق الخاصة. لا تتوفر حتى الآن مراجعة إطارًا بإطار أو استخراج PTS أو تحليل الرؤية.</Text>
    </View>}
   </View>
-  <View style={{backgroundColor:'#2B2418',borderColor:'#8A6A32',borderWidth:1,borderRadius:12,padding:13,gap:7}}><Text style={{color:'#F2C879',fontWeight:'800'}}>وضع الخصوصية المحلي / Local-only privacy mode</Text><Text style={{color:'#F3E8D2',fontSize:12,lineHeight:19}}>لا توجد موافقة أو إمكانية لإرسال الوسائط إلى أي خادم. الحفظ الحالي لمسودة بيانات الحالة فقط؛ تخزين الفيديو محليًا بصورة دائمة ومحرك الرؤية المحلي قيد التنفيذ. / No consent or option exists to send media to a server. Current save stores case metadata only; durable local video storage and the on-device vision engine are still being implemented.</Text></View>\n
+  <View style={{backgroundColor:'#2B2418',borderColor:'#8A6A32',borderWidth:1,borderRadius:12,padding:13,gap:7}}><Text style={{color:'#F2C879',fontWeight:'800'}}>وضع الخصوصية المحلي / Local-only privacy mode</Text><Text style={{color:'#F3E8D2',fontSize:12,lineHeight:19}}>لا يوجد مسار لإرسال الوسائط إلى خادم. عند الحفظ تُخزّن الفيديوهات في مساحة التطبيق الخاصة بتشفير AES-256-GCM ومفتاح Android Keystore. لا يزال فك التشفير واستخراج الإطارات ومحرك الرؤية قيد التنفيذ. / No media upload path is provided. On save, videos are stored in app-private storage using AES-256-GCM and an Android Keystore key. Decryption, frame extraction and the vision engine remain pending.</Text></View>\n
   <TouchableOpacity onPress={submit} disabled={busy} style={{backgroundColor:'#70D6C5',padding:16,borderRadius:13,alignItems:'center'}}>{busy?<ActivityIndicator color="#08111D"/>:<Text style={{color:'#08111D',fontWeight:'900'}}>حفظ المسودة محليًا / Save local draft</Text>}</TouchableOpacity>
   {!!evidenceNotice&&<Text style={{color:'#F2C879',lineHeight:21}}>{evidenceNotice}</Text>}
   {analysis&&<View style={{backgroundColor:'#111B2B',borderColor:'#31445F',borderWidth:1,borderRadius:16,padding:16,gap:11}}>
