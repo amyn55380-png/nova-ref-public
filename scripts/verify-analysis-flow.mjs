@@ -31,7 +31,7 @@ for (const path of clientEvidenceScreens) {
 const intake = fs.readFileSync('app/(tabs)/case.tsx', 'utf8');
 assert.ok(intake.includes("privacyMode:'local_only'"),
   'New case drafts must be explicitly marked local-only.');
-assert.ok(intake.includes('لا يصدر أي حكم') || intake.includes('لم يصدر أي حكم'),
+assert.ok(intake.includes('لم يصدر حكم') || intake.includes('no decision was issued'),
   'The intake screen must disclose that no decision is issued while the local engine is pending.');
 assert.ok(intake.includes('AsyncStorage.setItem'),
   'Case metadata draft must be stored locally.');
