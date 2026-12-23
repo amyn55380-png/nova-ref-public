@@ -7,7 +7,7 @@ type RecentCase={id:string;title:string;status:string;created_at:string};
 const C={bg:'#070B14',surface:'#0D1625',panel:'#111E30',panel2:'#14243A',line:'#263B56',mint:'#75E2CF',cyan:'#6ABCEB',white:'#F3F7FC',muted:'#9EADC2',amber:'#F0C77A',red:'#F08E8E'};
 const panel={backgroundColor:C.panel,borderWidth:1,borderColor:C.line,borderRadius:22,padding:17,gap:10} as const;
 function Eyebrow({children}:{children:string}){return <Text style={{color:C.mint,fontSize:10,fontWeight:'900',letterSpacing:2}}>{children}</Text>}
-function ActionTile({href,title,subtitle,tag,accent}:{href:'/(tabs)/case'|'/(tabs)/truth-room'|'/(tabs)/report'|'/(tabs)/account';title:string;subtitle:string;tag:string;accent:string}){
+function ActionTile({href,title,subtitle,tag,accent}:{href:'/(tabs)/case'|'/(tabs)/truth-room'|'/(tabs)/report'|'/(tabs)/account'|'/(tabs)/analysis';title:string;subtitle:string;tag:string;accent:string}){
  return <Link href={href} asChild><TouchableOpacity accessibilityRole="button" activeOpacity={0.82} style={{flex:1,minWidth:'46%',backgroundColor:C.surface,borderColor:C.line,borderWidth:1,borderRadius:18,padding:15,gap:9}}>
   <View style={{width:34,height:4,borderRadius:9,backgroundColor:accent}}/><Text style={{color:accent,fontSize:9,fontWeight:'900',letterSpacing:1.2}}>{tag}</Text><Text style={{color:C.white,fontSize:16,fontWeight:'900'}}>{title}</Text><Text style={{color:C.muted,fontSize:11,lineHeight:18}}>{subtitle}</Text><Text style={{color:accent,fontSize:17,fontWeight:'900',textAlign:'right'}}>↗</Text>
  </TouchableOpacity></Link>;
@@ -46,10 +46,10 @@ export default function HomeScreen(){
   </View>
   <View style={{gap:11}}><View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'flex-end'}}><View style={{gap:4}}><Eyebrow>YOUR WORKSPACE</Eyebrow><Text style={{color:C.white,fontSize:20,fontWeight:'900'}}>مركز التحليل</Text></View><Text style={{color:C.muted,fontSize:10}}>04 MODULES</Text></View>
    <View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}>
-    <ActionTile href="/(tabs)/truth-room" tag="01 / CASE REVIEW" title="غرفة المراجعة" subtitle="ملفات الوقائع وحالة الأدلة" accent={C.mint}/>
-    <ActionTile href="/(tabs)/case" tag="02 / VIDEO INTAKE" title="استوديو الفيديو" subtitle="معاينة واستخراج وحفظ محلي" accent={C.cyan}/>
-    <ActionTile href="/(tabs)/report" tag="03 / REPORTS" title="استوديو التقارير" subtitle="تقارير الحالة وسجل المراجعة" accent="#B6A2FF"/>
-    <ActionTile href="/(tabs)/account" tag="04 / SECURITY" title="الحساب والأمان" subtitle="إدارة الجلسة وإعدادات الحساب" accent={C.amber}/>
+    <ActionTile href="/(tabs)/analysis" tag="01 / ANALYSIS ROOM" title="غرفة التحليل" subtitle="فحص محلي وسلامة الأدلة" accent={C.mint}/><ActionTile href="/(tabs)/truth-room" tag="02 / CASE REVIEW" title="غرفة المراجعة" subtitle="ملفات الوقائع وحالة الأدلة" accent={C.mint}/>
+    <ActionTile href="/(tabs)/case" tag="03 / VIDEO INTAKE" title="استوديو الفيديو" subtitle="معاينة واستخراج وحفظ محلي" accent={C.cyan}/>
+    <ActionTile href="/(tabs)/report" tag="04 / REPORTS" title="استوديو التقارير" subtitle="تقارير الحالة وسجل المراجعة" accent="#B6A2FF"/>
+    <ActionTile href="/(tabs)/account" tag="05 / SECURITY" title="الحساب والأمان" subtitle="إدارة الجلسة وإعدادات الحساب" accent={C.amber}/>
    </View>
   </View>
   <View style={[panel,{gap:13}]}>
