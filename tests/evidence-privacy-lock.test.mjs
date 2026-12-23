@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const source = readFileSync(new URL("../app/(tabs)/case.tsx", import.meta.url), "utf8");
+const caseDetails = readFileSync(new URL("../app/case/[id].tsx", import.meta.url), "utf8");
+const cloudFunction = readFileSync(new URL("../supabase/functions/analyze-case/index.ts", import.meta.url), "utf8");
+const privacyMigration = readFileSync(new URL("../supabase/migrations/20261224000100_nova_ref_local_only_privacy_lock.sql", import.meta.url), "utf8");
 
 test("the evidence intake has no cloud upload or AI request path", () => {
   assert.doesNotMatch(source, /import\s+.*supabase/i);
@@ -37,4 +40,21 @@ test("the UI does not claim referee analysis is already available", () => {
   assert.match(source, /استخراج الإطارات هو تجهيز للأدلة فقط/);
   assert.match(source, /لن نعرض نتيجة قبل بناء محرك التحليل واختباره على مقاطع حقيقية/);
   assert.doesNotMatch(source, /قرار تحكيمي نهائي|تحليل مكتمل|تقرير نهائي جاهز/);
+});
+
+test("legacy case details cannot download remote media or invoke cloud AI", () => {
+  assert.doesNotMatch(caseDetails, /functions\\.invoke|createSignedUrl|consent_to_google_gemini|grantConsentAndAnalyze|retryAnalysis/);
+  assert.match(caseDetails, /LOCAL-ONLY PRIVACY LOCK/);
+});
+
+test("legacy Edge Function fails closed before any network or database operation", () => {
+  const handler = cloudFunction.slice(cloudFunction.indexOf("Deno.serve(async"));
+  assert.match(handler, /LOCAL_ONLY_PRIVACY_LOCK/);
+  assert.match(handler, /status: 410/);
+  assert.doesNotMatch(cloudFunction, /generativelanguage\\.googleapis\\.com|createClient|storage\\.from|fetchGemini/);
+});
+
+test("the database worker schedule is removed by the privacy migration", () => {
+  assert.match(privacyMigration, /cron\\.unschedule/);
+  assert.match(privacyMigration, /local_only_privacy_lock/);
 });
