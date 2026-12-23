@@ -13,7 +13,7 @@ for(const token of [
   'verifyLedgerInternal','MessageDigest.isEqual','writeLedgerAtomically','renameTo(ledgerFile())',
   'previousHash','eventHash','signingField','toByteArray(Charsets.UTF_8).size','getOrCreateLedgerKey','Ledger key is unavailable',
   'Evidence ledger integrity check failed','@Synchronized','MAX_ASSET_BYTES',
-  'Ledger event payload is too large','safe event limit','safe storage limit',
+  'Ledger event payload is too large','safe event limit','safe storage limit','safe write limit',
   'CASE_CREATED','listCases','listLedgerEvents'
 ]) assert.ok(native.includes(token),'Native authenticated ledger safeguard missing: '+token);
 
