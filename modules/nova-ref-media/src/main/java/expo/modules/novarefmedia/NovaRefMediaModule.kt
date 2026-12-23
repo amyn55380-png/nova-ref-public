@@ -96,9 +96,11 @@ class NovaRefMediaModule : Module() {
   }
 
   private fun writeLedgerAtomically(ledger: org.json.JSONArray) {
+    val serialized = ledger.toString().toByteArray(Charsets.UTF_8)
+    require(serialized.size <= 16L * 1024L * 1024L) { "Evidence ledger exceeds the safe write limit" }
     val temp = File(vaultDir(), "$LEDGER_FILE.tmp")
     FileOutputStream(temp).use { stream ->
-      stream.write(ledger.toString().toByteArray(Charsets.UTF_8))
+      stream.write(serialized)
       stream.fd.sync()
     }
     if (!temp.renameTo(ledgerFile())) {
