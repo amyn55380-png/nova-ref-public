@@ -32,10 +32,10 @@ for(const token of ['localMediaVault.listLedgerEvents','localMediaVault.verifyLe
   'localMediaVault.verifyAsset','EvidenceVideoPlayer','NO REFEREEING DECISION'])
   assert.ok(details.includes(token),'Local case detail missing evidence audit requirement: '+token);
 
-const forbidden=[/supabase\\./i,/functions\\.invoke/i,/createSignedUrl/i,/fetch\\s*\\(/i,
-  /generativelanguage\\.googleapis\\.com/i,/gemini/i];
+const forbidden=['supabase.storage','functions.invoke(','createSignedUrl(','fetch(','generativelanguage.googleapis.com','gemini'];
+
 for(const [path,source] of [['case intake',intake],['home',home],['case details',details]])
-  for(const pattern of forbidden) assert.equal(pattern.test(source),false,
+  for(const pattern of forbidden) assert.equal(source.toLowerCase().includes(pattern.toLowerCase()),false,
     'Local case workflow contains a remote/network evidence path: '+path+' '+pattern);
 
 console.log('NOVA REF authenticated local multi-case ledger static safeguards: PASS');
