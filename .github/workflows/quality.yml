@@ -6,7 +6,7 @@ on:
   push:
     branches: [main, nova-ref-v2-bootstrap, nova-ref-v4-free-first, feature/nova-ref-v4-local-first]
   pull_request:
-    branches: [main]
+    branches: [main, feature/android-local-evidence-vault]
   workflow_dispatch:
 jobs:
   quality:
