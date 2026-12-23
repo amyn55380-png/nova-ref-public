@@ -50,6 +50,14 @@ jobs:
       - name: Install project dependencies
         run: npm install
 
+      - name: Verify Expo, TypeScript, and app quality
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx expo install --check
+          npx expo-doctor
+          npm run typecheck
+
       - name: Generate clean native Android project
         run: npx expo prebuild --clean --platform android
 
