@@ -104,6 +104,14 @@ class NovaRefVisionModule : Module() {
         }
       }
     }
+
+    // Expo Modules lifecycle hook: release MediaPipe resources when this module is deallocated.
+    OnDestroy {
+      synchronized(detectorLock) {
+        detector?.close()
+        detector = null
+      }
+    }
   }
 
   private fun getOrCreateDetector(context: android.content.Context): ObjectDetector {
@@ -150,11 +158,4 @@ class NovaRefVisionModule : Module() {
       .joinToString("") { "%02x".format(it.toInt() and 0xff) }
   }
 
-  override fun onDestroy() {
-    synchronized(detectorLock) {
-      detector?.close()
-      detector = null
-    }
-    super.onDestroy()
-  }
 }
