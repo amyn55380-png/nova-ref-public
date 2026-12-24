@@ -43,6 +43,7 @@ Pull request: #24 (Draft; do not merge without owner approval).
 - The interface exposes actual per-frame detections and explicitly labels the output as generic perception.
 - Completed generic detection runs are persisted as versioned JSON records in app-private local storage, including source-video SHA-256, per-frame SHA-256, timestamp basis, model ID, inference duration, bounding boxes, and explicit limitations.
 - The Reports screen reads only this local history, supports local deletion of a report record, and exports a bilingual-context PDF observation report from the saved data. It does not query Supabase or fetch remote evidence.
+- The Truth Room now lists local evidence and local analysis records only; its case counts, filters, and links no longer depend on remote case metadata.
 - These are generic object-observation reports, not referee-decision reports; no verdict is generated.
 - The workflow does not analyze every source-video frame. It does not infer fouls, handball, penalties, goals, violent conduct, DOGSO, ball-out, or offside.
 
