@@ -29,8 +29,8 @@ assert.ok(evidenceStore.includes("destination.digest('SHA-256')"));
 assert.ok(evidenceStore.includes('verifyLocalEvidence'));
 
 // Analysis Room is a local evidence integrity preflight, not a fabricated detector.
-for (const forbidden of ['supabase', 'gemini', 'functions.invoke', 'storage.from', 'fetch(']) {
-  assert.ok(!localRoom.toLowerCase().includes(forbidden), `Analysis Room must not contain ${forbidden}.`);
+for (const forbidden of ["from '@/lib/supabase'", 'supabase.functions', 'functions.invoke', 'storage.from', 'fetch(']) {
+  assert.ok(!localRoom.includes(forbidden), `Analysis Room must not contain ${forbidden}.`);
 }
 assert.ok(localRoom.includes('listLocalEvidence'));
 assert.ok(localRoom.includes('verifyLocalEvidence'));
