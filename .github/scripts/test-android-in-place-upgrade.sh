@@ -13,22 +13,23 @@ echo "Installing previous signed NOVA REF release."
 adb install "$PREVIOUS_APK"
 adb shell monkey -p "$PACKAGE" 1 >/dev/null
 
+# Android 12–14 dumpsys output may expose ceDataInode without deDataInode.
+# Read both actual app-data directory inodes directly on the disposable,
+# root-capable CI emulator instead of depending on version-specific text.
+echo "Enabling root shell on disposable CI emulator to verify CE/DE directories."
+adb root >/dev/null
+adb wait-for-device
+
 get_user_data_inodes() {
-  local state line ce de
-  state="$(adb shell dumpsys package "$PACKAGE" 2>/dev/null | tr -d '\r')"
-  line="$(printf '%s\n' "$state" | grep -E 'User 0:.*ceDataInode=[0-9]+' | head -n 1 || true)"
-  if [ -z "$line" ]; then
-    echo "ERROR: Android did not expose User 0 CE data inode for $PACKAGE." >&2
-    printf '%s\n' "$state" | grep -i -E 'User 0:|ceDataInode|deDataInode|versionCode' | head -n 40 >&2 || true
+  local ce de
+  ce="$(adb shell "stat -c %i /data/user/0/$PACKAGE" 2>/dev/null | tr -d '\r')"
+  de="$(adb shell "stat -c %i /data/user_de/0/$PACKAGE" 2>/dev/null | tr -d '\r')"
+  if ! [[ "$ce" =~ ^[0-9]+$ && "$de" =~ ^[0-9]+$ ]]; then
+    echo "ERROR: Could not read numeric CE/DE app-data directory inodes." >&2
+    echo "CE inode output: $ce" >&2
+    echo "DE inode output: $de" >&2
     return 1
   fi
-  ce="$(printf '%s\n' "$line" | sed -n 's/.*ceDataInode=\([0-9][0-9]*\).*/\1/p')"
-  de="$(printf '%s\n' "$line" | sed -n 's/.*deDataInode=\([0-9][0-9]*\).*/\1/p')"
-  [ -n "$ce" ] && [ -n "$de" ] || {
-    echo "ERROR: Could not parse both Android user data inode values." >&2
-    printf '%s\n' "$line" >&2
-    return 1
-  }
   printf '%s %s\n' "$ce" "$de"
 }
 
