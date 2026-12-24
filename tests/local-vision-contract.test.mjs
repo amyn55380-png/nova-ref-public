@@ -69,3 +69,14 @@ test("Android builds download and verify the exact model before packaging", () =
 test("the model asset is not committed as an unverified or mutable binary", () => {
   assert.equal(existsSync(new URL("../modules/nova-ref-vision/android/src/main/assets/efficientdet_lite0_int8.tflite", import.meta.url)), false);
 });
+
+test("one-tap local pipeline verifies evidence before running any on-device inference", () => {
+  const verifyIndex = screen.indexOf("const valid=await verifyLocalEvidence(current.id)");
+  const inferenceIndex = screen.indexOf("await detectLocalFrame(frame.uri");
+  assert.ok(verifyIndex >= 0, "integrity verification must be part of the automatic pipeline");
+  assert.ok(inferenceIndex > verifyIndex, "inference must happen only after integrity verification");
+  assert.match(screen, /runAutomaticLocalPipeline/);
+  assert.match(screen, /RUN LOCAL ANALYSIS/);
+  assert.match(screen, /لا يشمل ذلك كل إطارات الفيديو/);
+  assert.match(screen, /REFEREE_MODEL_NOT_VALIDATED/);
+});
