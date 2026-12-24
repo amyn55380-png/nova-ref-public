@@ -5,7 +5,7 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import {deleteLocalAnalysis,listLocalAnalyses,type LocalAnalysisRecord} from '../../src/evidence/localAnalysisStore';
 
-const C={bg:'#080D18',panel:'#111B2B',line:'#293A52',mint:'#70D6C5',white:'#FFFFFF',muted:'#AAB8CC',amber:'#F2C879',red:'#F08E8E'};
+const C={bg:'#080D18',panel:'#111B2B',line:'#293A52',mint:'#70D6C5',cyan:'#5D9BFF',white:'#FFFFFF',muted:'#AAB8CC',amber:'#F2C879',red:'#F08E8E'};
 const esc=(value:unknown)=>String(value??'—').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
 const stamp=(value:string)=>{try{return new Date(value).toLocaleString()}catch{return value}};
 function buildLocalReport(record:LocalAnalysisRecord){
