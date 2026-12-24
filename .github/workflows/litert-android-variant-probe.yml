@@ -74,13 +74,24 @@ jobs:
           marker = "dependencies {"
           if source.count(marker) != 1:
               raise SystemExit("Expected exactly one app dependencies block; refusing ambiguous edit.")
+          # LiteRT 2.5.0 ships Kotlin 2.4 metadata, while this Expo SDK 58
+          # generated project currently compiles with Kotlin 2.2.0.
+          # Probe the compatible 2.2.0 runtime first; its GPU accelerator is
+          # bundled in the main AAR (litert-gpu is introduced in 2.3.0).
           source = source.replace(marker, marker + """
-              implementation("com.google.ai.edge.litert:litert:2.5.0")
-              implementation("com.google.ai.edge.litert:litert-gpu:2.5.0")
+              implementation("com.google.ai.edge.litert:litert:2.2.0")
           """, 1)
           path.write_text(source)
+          # LiteRT 2.2.0 and its API AAR share a manifest namespace. This
+          # compatibility-only generated probe needs AGP's documented legacy
+          # namespace behavior; this setting is never written to the app.
+          props = Path("android/gradle.properties")
+          text = props.read_text()
+          if "android.uniquePackageNames=" not in text:
+              props.write_text(text + "\nandroid.uniquePackageNames=false\n")
           PY
-          grep -A6 -n '^dependencies {' android/app/build.gradle
+          grep -A5 -n '^dependencies {' android/app/build.gradle
+          grep -n '^android.uniquePackageNames=' android/gradle.properties
 
       - name: Resolve LiteRT using real Android debug variant attributes
         working-directory: android
