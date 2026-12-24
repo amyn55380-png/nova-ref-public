@@ -78,6 +78,8 @@ export async function getLocalVisionStatus(): Promise<LocalVisionStatus> {
 export async function detectLocalFrame(
   uri: string,
   timestampSeconds: number,
+  timestampBasis: 'actual' | 'requested',
+  expectedSha256: string,
 ): Promise<LocalFrameDetectionResult> {
   if (Platform.OS !== 'android') throw new Error('UNSUPPORTED_PLATFORM');
   if (!uri.startsWith('file://') && !uri.startsWith('content://')) {
