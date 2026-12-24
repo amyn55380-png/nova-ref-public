@@ -6,6 +6,8 @@ const moduleConfig = JSON.parse(readFileSync(new URL("../modules/nova-ref-vision
 const native = readFileSync(new URL("../modules/nova-ref-vision/android/src/main/java/com/novaref/vision/NovaRefVisionModule.kt", import.meta.url), "utf8");
 const bridge = readFileSync(new URL("../src/vision/localObjectDetection.ts", import.meta.url), "utf8");
 const screen = readFileSync(new URL("../app/(tabs)/analysis.tsx", import.meta.url), "utf8");
+const localStore = readFileSync(new URL("../src/evidence/localAnalysisStore.ts", import.meta.url), "utf8");
+const reportScreen = readFileSync(new URL("../app/(tabs)/report.tsx", import.meta.url), "utf8");
 const androidBuild = readFileSync(new URL("../modules/nova-ref-vision/android/build.gradle", import.meta.url), "utf8");
 const production = readFileSync(new URL("../.github/workflows/android-production-aab.yml", import.meta.url), "utf8");
 const development = readFileSync(new URL("../.github/workflows/android-development-build.yml", import.meta.url), "utf8");
@@ -79,4 +81,23 @@ test("one-tap local pipeline verifies evidence before running any on-device infe
   assert.match(screen, /RUN LOCAL ANALYSIS/);
   assert.match(screen, /لا يشمل ذلك كل إطارات الفيديو/);
   assert.match(screen, /REFEREE_MODEL_NOT_VALIDATED/);
+});
+
+
+test("completed local detections are persisted with source and frame provenance", () => {
+  assert.match(screen, /saveLocalAnalysis\(/);
+  assert.match(localStore, /sourceVideoSha256/);
+  assert.match(localStore, /sourceFrameSha256|sha256/);
+  assert.match(localStore, /timestampBasis/);
+  assert.match(localStore, /inferenceMs/);
+  assert.match(localStore, /REFEREE_MODEL_NOT_VALIDATED/);
+  assert.match(localStore, /refereeDecisionIssued: false/);
+});
+
+test("analysis history and PDF reports remain local-only and do not query Supabase", () => {
+  assert.match(reportScreen, /listLocalAnalyses/);
+  assert.match(reportScreen, /deleteLocalAnalysis/);
+  assert.match(reportScreen, /printToFileAsync/);
+  assert.doesNotMatch(reportScreen, /supabase|functions\.invoke|createSignedUrl|fetch\s*\(/i);
+  assert.doesNotMatch(localStore, /https?:\/\/|fetch\s*\(|supabase|gemini/i);
 });
