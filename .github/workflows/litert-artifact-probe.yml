@@ -1,0 +1,68 @@
+name: NOVA REF LiteRT artifact resolution probe
+
+on:
+  push:
+    branches: [feat/nova-ref-professional-workspace]
+    paths:
+      - ".github/workflows/litert-artifact-probe.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  resolve-litert-artifacts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+
+      - name: Resolve pinned LiteRT 2.5.0 artifacts from Maven Central
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/novaref-litert-probe
+          cd /tmp/novaref-litert-probe
+          cat > settings.gradle <<'EOF'
+          rootProject.name = "novaref-litert-artifact-probe"
+          EOF
+          cat > build.gradle <<'EOF'
+          repositories {
+              google()
+              mavenCentral()
+          }
+
+          configurations {
+              litertCpu
+              litertGpu
+          }
+
+          dependencies {
+              litertCpu "com.google.ai.edge.litert:litert:2.5.0"
+              litertGpu "com.google.ai.edge.litert:litert-gpu:2.5.0"
+          }
+
+          tasks.register("verifyLiteRTArtifacts") {
+              doLast {
+                  [litertCpu, litertGpu].each { configuration ->
+                      def resolved = configuration.resolvedConfiguration
+                      if (resolved.hasError()) {
+                          throw new GradleException("Resolution failed for ${configuration.name}")
+                      }
+                      resolved.resolvedArtifacts.each { artifact ->
+                          println("RESOLVED ${configuration.name}: ${artifact.moduleVersion.id} -> ${artifact.file.name}")
+                      }
+                  }
+              }
+          }
+          EOF
+          gradle --no-daemon --stacktrace verifyLiteRTArtifacts
