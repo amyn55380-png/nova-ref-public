@@ -8,6 +8,7 @@ const bridge = readFileSync(new URL("../src/vision/localObjectDetection.ts", imp
 const screen = readFileSync(new URL("../app/(tabs)/analysis.tsx", import.meta.url), "utf8");
 const localStore = readFileSync(new URL("../src/evidence/localAnalysisStore.ts", import.meta.url), "utf8");
 const reportScreen = readFileSync(new URL("../app/(tabs)/report.tsx", import.meta.url), "utf8");
+const truthRoom = readFileSync(new URL("../app/(tabs)/truth-room.tsx", import.meta.url), "utf8");
 const androidBuild = readFileSync(new URL("../modules/nova-ref-vision/android/build.gradle", import.meta.url), "utf8");
 const production = readFileSync(new URL("../.github/workflows/android-production-aab.yml", import.meta.url), "utf8");
 const development = readFileSync(new URL("../.github/workflows/android-development-build.yml", import.meta.url), "utf8");
@@ -100,4 +101,11 @@ test("analysis history and PDF reports remain local-only and do not query Supaba
   assert.match(reportScreen, /printToFileAsync/);
   assert.doesNotMatch(reportScreen, /from ['"]@\/lib\/supabase|supabase\.(from|functions)|functions\.invoke|createSignedUrl|fetch\s*\(/i);
   assert.doesNotMatch(localStore, /https?:\/\/|fetch\s*\(|supabase|gemini/i);
+});
+
+
+test("Truth Room reads only the local evidence and analysis archives", () => {
+  assert.match(truthRoom, /listLocalEvidence/);
+  assert.match(truthRoom, /listLocalAnalyses/);
+  assert.doesNotMatch(truthRoom, /from ['"]@\/lib\/supabase|supabase\.(from|functions)|functions\.invoke|fetch\s*\(/i);
 });
