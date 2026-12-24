@@ -51,7 +51,7 @@ test("video and image evidence never enter a network inference path", () => {
 
 test("Analysis Room invokes the real bridge and labels generic detection separately from referee decisions", () => {
   assert.match(screen, /detectLocalFrame\(/);
-  assert.match(screen, /runLocalPerception/);
+  assert.match(screen, /runAutomaticLocalPipeline/);
   assert.match(screen, /REFEREE_MODEL_NOT_VALIDATED/);
   assert.match(screen, /sports ball/);
   assert.match(screen, /INSUFFICIENT_EVIDENCE/);
