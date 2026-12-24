@@ -38,6 +38,12 @@ assert.ok(localRoom.includes('verifyLocalEvidence'));
 assert.ok(localRoom.includes('INSUFFICIENT_EVIDENCE'));
 assert.ok(localRoom.includes('MODEL_NOT_VALIDATED'));
 assert.ok(localRoom.includes('state="blocked"'));
+assert.ok(localRoom.includes("evaluateDecisionReadiness"), 'Analysis Room must use the shared evidence gate.');
+assert.ok(localRoom.includes('INCIDENT_OPTIONS'), 'Analysis Room must offer guided incident selection.');
+assert.ok(localRoom.includes('OFFSIDE_GEOMETRY_NOT_VERIFIABLE'), 'Offside review must expose unverified geometry.');
+assert.ok(localRoom.includes('NO AUTOMATED VERDICT'), 'Incident intake must never imply an automated referee verdict.');
+assert.ok(localRoom.includes('specializedModelValidated:false'), 'The UI must fail closed until an incident-specific model is validated.');
+
 
 // Legacy case details may show metadata and historical results, but may not fetch media or start cloud AI.
 for (const forbidden of ['functions.invoke', 'createSignedUrl', 'consent_to_google_gemini', 'grantConsentAndAnalyze', 'retryAnalysis']) {
