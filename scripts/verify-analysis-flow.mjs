@@ -58,12 +58,13 @@ assert.ok(privacyMigration.includes('cron.unschedule'));
 assert.ok(privacyMigration.includes("status = 'failed'"));
 assert.ok(privacyMigration.includes('local_only_privacy_lock'));
 
-// Keep report integrity and uncertainty disclosures.
-assert.ok(report.includes('geometry_integrity'));
+// The report studio is local-only and renders saved generic observations, never remote referee verdicts.
+assert.ok(report.includes('listLocalAnalyses'));
+assert.ok(report.includes('sourceVideoSha256'));
+assert.ok(report.includes('Frame observations'));
+assert.ok(report.includes('REFEREE_MODEL_NOT_VALIDATED'));
+assert.ok(!report.toLowerCase().includes('supabase'));
 assert.ok(caseDetails.includes('geometry_integrity'));
-assert.ok(report.includes('Evidence Timeline'));
-assert.ok(report.includes('Legal References'));
-assert.ok(report.includes('Evidence Index'));
 
 const tabs = fs.readFileSync('app/(tabs)/_layout.tsx', 'utf8');
 assert.ok(tabs.includes('name="analysis"'));
