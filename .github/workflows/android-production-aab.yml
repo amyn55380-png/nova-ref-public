@@ -418,41 +418,8 @@ jobs:
           emulator-boot-timeout: 600
           disable-linux-hw-accel: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
-          script: |
-            set -eu
-            NEW_APK="$GITHUB_WORKSPACE/dist/NOVA-REF-2.0.2-release.apk"
-            adb wait-for-device
-            echo "Installing previous signed NOVA REF release."
-            adb install "$PREVIOUS_APK"
-            adb shell monkey -p com.novaref.app 1 >/dev/null
-            get_app_data_dir() {
-              PACKAGE_DATA=""
-              PACKAGE_DATA="$(adb shell pm dump com.novaref.app 2>/dev/null | tr -d '\r' | sed -n 's/.*dataDir[[:space:]]*=[[:space:]]*//p' | head -n 1 | tr -d '[:space:]' || true)"
-              case "$PACKAGE_DATA" in
-                /data/*) printf '%s\n' "$PACKAGE_DATA"; return 0 ;;
-              esac
-              PACKAGE_DATA="$(adb shell dumpsys package com.novaref.app 2>/dev/null | tr -d '\r' | sed -n 's/.*dataDir[[:space:]]*=[[:space:]]*//p' | head -n 1 | tr -d '[:space:]' || true)"
-              case "$PACKAGE_DATA" in
-                /data/*) printf '%s\n' "$PACKAGE_DATA"; return 0 ;;
-              esac
-              echo "ERROR: Android Package Manager did not expose a valid dataDir for com.novaref.app." >&2
-              echo "Diagnostic package output (dataDir/versionCode lines):" >&2
-              adb shell pm dump com.novaref.app 2>&1 | grep -i -E 'dataDir|versionCode|not found|unknown' | head -n 30 >&2 || true
-              adb shell dumpsys package com.novaref.app 2>&1 | grep -i -E 'dataDir|versionCode|not found|unknown' | head -n 30 >&2 || true
-              return 1
-            }
-            DATA_DIR_BEFORE="$(get_app_data_dir)"
-            test -n "$DATA_DIR_BEFORE"
-            echo "Existing app data directory before update: $DATA_DIR_BEFORE"
-            echo "Applying new release with adb install -r; no uninstall or data-clear is performed."
-            adb install -r "$NEW_APK"
-            PACKAGE_STATE="$(adb shell dumpsys package com.novaref.app)"
-            printf '%s\n' "$PACKAGE_STATE" | grep -q "versionCode=$NOVA_REF_VERSION_CODE"
-            DATA_DIR_AFTER="$(get_app_data_dir)"
-            test "$DATA_DIR_AFTER" = "$DATA_DIR_BEFORE"
-            adb shell pm path com.novaref.app
-            adb shell monkey -p com.novaref.app 1 >/dev/null
-            echo "In-place update test passed: same package, same app data directory, original signature and higher versionCode."
+          # The action executes script input as separate shell commands; invoke one checked-in Bash script to preserve state and functions.
+          script: bash "$GITHUB_WORKSPACE/.github/scripts/test-android-in-place-upgrade.sh"
 
       - name: Report upgrade-test status
         if: ${{ always() }}
