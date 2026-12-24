@@ -55,18 +55,21 @@ jobs:
               doLast {
                   ["litertCpu", "litertGpu"].each { configurationName ->
                       def configuration = configurations.getByName(configurationName)
-                      def resolved = configuration.resolvedConfiguration
-                      if (resolved.hasError()) {
-                          throw new GradleException("Resolution failed for ${configurationName}")
-                      }
-                      if (resolved.resolvedArtifacts.isEmpty()) {
-                          throw new GradleException("No artifacts resolved for ${configurationName}")
-                      }
-                      resolved.resolvedArtifacts.each { artifact ->
-                          println("RESOLVED ${configurationName}: ${artifact.moduleVersion.id} -> ${artifact.file.name} (${artifact.file.length()} bytes)")
+                      try {
+                          def files = configuration.resolve()
+                          if (files.isEmpty()) {
+                              throw new GradleException("No artifacts resolved for ${configurationName}")
+                          }
+                          files.each { file ->
+                              println("RESOLVED ${configurationName}: ${file.name} (${file.length()} bytes)")
+                          }
+                      } catch (Exception exception) {
+                          println("LITERT_RESOLUTION_DIAGNOSTIC ${configurationName}: ${exception.class.name}: ${exception.message}")
+                          exception.printStackTrace()
+                          throw exception
                       }
                   }
               }
           }
           EOF
-          gradle --no-daemon --stacktrace verifyLiteRTArtifacts
+          gradle --no-daemon --stacktrace --info verifyLiteRTArtifacts
