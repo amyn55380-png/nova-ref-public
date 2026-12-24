@@ -392,9 +392,9 @@ jobs:
         with:
           api-level: 34
           target: google_apis
-          # GitHub-hosted runners may not expose /dev/kvm to the emulator process.
-          # ARM64 system images can run with software CPU emulation in this environment.
-          arch: arm64-v8a
+          # Use an x86_64 guest on the x86_64 GitHub-hosted runner.
+          # Software emulation is enabled below; avoid the very slow ARM64-on-x86 translation path.
+          arch: x86_64
           profile: pixel_2
           cores: 2
           emulator-boot-timeout: 600
