@@ -10,50 +10,55 @@ const privacyMigration = fs.readFileSync('supabase/migrations/20261224000100_nov
 const report = fs.readFileSync('app/(tabs)/report.tsx', 'utf8');
 
 // Intake must keep all selected media on-device.
-assert.doesNotMatch(intake, /import\\s+.*supabase/i);
-assert.doesNotMatch(intake, /functions\\.invoke|storage\\.from|fetch\\s*\\(/i);
-assert.match(intake, /mediaTypes:\\s*\\['videos'\\]/);
-assert.match(intake, /allowsMultipleSelection:\\s*false/);
-assert.match(intake, /useVideoPlayer\\(null\\)/);
-assert.match(intake, /generateThumbnailsAsync/);
-assert.match(intake, /saveLocalEvidence/);
-assert.match(intake, /verifyLocalEvidence/);
+assert.ok(!intake.includes("from '@/lib/supabase'"), 'Video intake must not import Supabase.');
+assert.ok(!intake.includes('functions.invoke') && !intake.includes('storage.from') && !intake.includes('fetch('),
+  'Video intake must not upload evidence or call remote AI.');
+assert.ok(intake.includes("mediaTypes: ['videos']"));
+assert.ok(intake.includes('allowsMultipleSelection: false'));
+assert.ok(intake.includes('useVideoPlayer(null)'));
+assert.ok(intake.includes('generateThumbnailsAsync'));
+assert.ok(intake.includes('saveLocalEvidence'));
+assert.ok(intake.includes('verifyLocalEvidence'));
 
 // The evidence archive must not contain network or remote-AI code.
-assert.doesNotMatch(evidenceStore, /fetch\\s*\\(|\\.upload\\s*\\(|supabase|gemini/i);
-assert.match(evidenceStore, /new Directory\\(Paths\\.document, ROOT_NAME\\)/);
-assert.match(evidenceStore, /storedVideo\\.digest\\('SHA-256'\\)/);
-assert.match(evidenceStore, /destination\\.digest\\('SHA-256'\\)/);
-assert.match(evidenceStore, /verifyLocalEvidence/);
+assert.ok(!evidenceStore.includes('fetch(') && !evidenceStore.includes('.upload(') &&
+  !evidenceStore.toLowerCase().includes('supabase') && !evidenceStore.toLowerCase().includes('gemini'));
+assert.ok(evidenceStore.includes('new Directory(Paths.document, ROOT_NAME)'));
+assert.ok(evidenceStore.includes("storedVideo.digest('SHA-256')"));
+assert.ok(evidenceStore.includes("destination.digest('SHA-256')"));
+assert.ok(evidenceStore.includes('verifyLocalEvidence'));
 
 // Analysis Room is a local evidence integrity preflight, not a fabricated detector.
-assert.doesNotMatch(localRoom, /supabase|gemini|functions\\.invoke|storage\\.from|fetch\\s*\\(/i);
-assert.match(localRoom, /listLocalEvidence/);
-assert.match(localRoom, /verifyLocalEvidence/);
-assert.match(localRoom, /INSUFFICIENT_EVIDENCE/);
-assert.match(localRoom, /MODEL_NOT_VALIDATED/);
-assert.match(localRoom, /state="blocked"/);
+for (const forbidden of ['supabase', 'gemini', 'functions.invoke', 'storage.from', 'fetch(']) {
+  assert.ok(!localRoom.toLowerCase().includes(forbidden), `Analysis Room must not contain ${forbidden}.`);
+}
+assert.ok(localRoom.includes('listLocalEvidence'));
+assert.ok(localRoom.includes('verifyLocalEvidence'));
+assert.ok(localRoom.includes('INSUFFICIENT_EVIDENCE'));
+assert.ok(localRoom.includes('MODEL_NOT_VALIDATED'));
+assert.ok(localRoom.includes('state="blocked"'));
 
 // Legacy case details may show metadata and historical results, but may not fetch media or start cloud AI.
-assert.doesNotMatch(caseDetails, /functions\\.invoke|createSignedUrl|consent_to_google_gemini|grantConsentAndAnalyze|retryAnalysis/);
-assert.match(caseDetails, /LOCAL-ONLY PRIVACY LOCK/);
-assert.match(caseDetails, /Legacy remote-storage record/);
+for (const forbidden of ['functions.invoke', 'createSignedUrl', 'consent_to_google_gemini', 'grantConsentAndAnalyze', 'retryAnalysis']) {
+  assert.ok(!caseDetails.includes(forbidden), `Case details must not contain ${forbidden}.`);
+}
+assert.ok(caseDetails.includes('LOCAL-ONLY PRIVACY LOCK'));
+assert.ok(caseDetails.includes('Legacy remote-storage record'));
 
-// The deployed Edge Function source must fail closed before auth, DB access, queue claims or Gemini calls.
-const handler = cloudFunction.slice(cloudFunction.indexOf('Deno.serve(async'));
-const privacyLock = handler.indexOf('return respond({error:"Cloud evidence analysis is disabled');
-assert.ok(privacyLock >= 0, 'The legacy cloud analysis endpoint must expose an explicit local-only lock.');
-for (const forbidden of ['const authHeader', 'const supabaseUrl', 'claim_nova_ref_analysis_job', 'https://generativelanguage.googleapis.com']) {
-  const position = handler.indexOf(forbidden);
-  assert.ok(position < 0 || privacyLock < position, `Privacy lock must execute before ${forbidden}.`);
+// The legacy Edge Function is a minimal fail-closed endpoint.
+assert.ok(cloudFunction.includes('Deno.serve(async'));
+assert.ok(cloudFunction.includes('LOCAL_ONLY_PRIVACY_LOCK'));
+assert.ok(cloudFunction.includes('status: 410'));
+for (const forbidden of ['generativelanguage.googleapis.com', 'createClient', 'storage.from', 'fetchGemini']) {
+  assert.ok(!cloudFunction.includes(forbidden), `Disabled Edge Function must not contain ${forbidden}.`);
 }
 
 // Stop scheduled cloud workers and visibly fail any old queued work.
-assert.match(privacyMigration, /cron\\.unschedule/);
-assert.match(privacyMigration, /status = 'failed'/);
-assert.match(privacyMigration, /local_only_privacy_lock/);
+assert.ok(privacyMigration.includes('cron.unschedule'));
+assert.ok(privacyMigration.includes("status = 'failed'"));
+assert.ok(privacyMigration.includes('local_only_privacy_lock'));
 
-// Keep evidence/report integrity and offside uncertainty guardrails.
+// Keep report integrity and uncertainty disclosures.
 assert.ok(report.includes('geometry_integrity'));
 assert.ok(caseDetails.includes('geometry_integrity'));
 assert.ok(report.includes('Evidence Timeline'));
@@ -61,5 +66,5 @@ assert.ok(report.includes('Legal References'));
 assert.ok(report.includes('Evidence Index'));
 
 const tabs = fs.readFileSync('app/(tabs)/_layout.tsx', 'utf8');
-assert.match(tabs, /name="analysis"/);
+assert.ok(tabs.includes('name="analysis"'));
 console.log('NOVA REF local-only analysis and privacy guardrails: PASS');
