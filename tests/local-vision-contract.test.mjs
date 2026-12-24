@@ -1,0 +1,71 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, existsSync } from "node:fs";
+
+const moduleConfig = JSON.parse(readFileSync(new URL("../modules/nova-ref-vision/expo-module.config.json", import.meta.url), "utf8"));
+const native = readFileSync(new URL("../modules/nova-ref-vision/android/src/main/java/com/novaref/vision/NovaRefVisionModule.kt", import.meta.url), "utf8");
+const bridge = readFileSync(new URL("../src/vision/localObjectDetection.ts", import.meta.url), "utf8");
+const screen = readFileSync(new URL("../app/(tabs)/analysis.tsx", import.meta.url), "utf8");
+const androidBuild = readFileSync(new URL("../modules/nova-ref-vision/android/build.gradle", import.meta.url), "utf8");
+const production = readFileSync(new URL("../.github/workflows/android-production-aab.yml", import.meta.url), "utf8");
+const development = readFileSync(new URL("../.github/workflows/android-development-build.yml", import.meta.url), "utf8");
+
+test("the Android local module is registered through Expo autolinking", () => {
+  assert.deepEqual(moduleConfig.platforms, ["android"]);
+  assert.deepEqual(moduleConfig.android.modules, ["com.novaref.vision.NovaRefVisionModule"]);
+  assert.match(androidBuild, /com\.google\.mediapipe:tasks-vision:0\.10\.26/);
+});
+
+test("native inference loads the pinned offline model and runs MediaPipe ObjectDetector", () => {
+  assert.match(native, /efficientdet_lite0_int8\.tflite/);
+  assert.match(native, /ObjectDetector\.createFromOptions/);
+  assert.match(native, /activeDetector\.detect\(mpImage\)/);
+  assert.match(native, /MODEL_NOT_INSTALLED/);
+  assert.match(native, /MAX_FRAME_BYTES/);
+  assert.match(native, /FRAME_DIMENSIONS_UNSUPPORTED/);
+  assert.match(native, /detector\?\.close\(\)/);
+});
+
+test("native results are generic person/ball observations with frame provenance", () => {
+  assert.match(native, /categoryName\(\) == "person"/);
+  assert.match(native, /categoryName\(\) == "sports ball"/);
+  assert.match(native, /sourceFrameSha256/);
+  assert.match(native, /timestampBasis/);
+  assert.match(native, /inferenceMs/);
+  assert.match(native, /refereeDecisionModel" to false/);
+});
+
+test("frame inference accepts local URIs only and verifies the saved SHA-256", () => {
+  assert.match(bridge, /file:\/\//);
+  assert.match(bridge, /content:\/\//);
+  assert.match(bridge, /FRAME_HASH_MISMATCH/);
+  assert.match(bridge, /sourceFrameSha256/);
+  assert.match(bridge, /UNSUPPORTED_PLATFORM/);
+});
+
+test("video and image evidence never enter a network inference path", () => {
+  assert.doesNotMatch(native, /https?:\/\//);
+  assert.doesNotMatch(native, /fetch\s*\(|OkHttp|Retrofit|Supabase|Gemini/i);
+  assert.doesNotMatch(bridge, /fetch\s*\(|supabase|gemini/i);
+});
+
+test("Analysis Room invokes the real bridge and labels generic detection separately from referee decisions", () => {
+  assert.match(screen, /detectLocalFrame\(/);
+  assert.match(screen, /runLocalPerception/);
+  assert.match(screen, /REFEREE_MODEL_NOT_VALIDATED/);
+  assert.match(screen, /sports ball/);
+  assert.match(screen, /INSUFFICIENT_EVIDENCE/);
+  assert.match(screen, /sourceFrameSha256/);
+});
+
+test("Android builds download and verify the exact model before packaging", () => {
+  for (const workflow of [production, development]) {
+    assert.match(workflow, /efficientdet_lite0_int8\.tflite/);
+    assert.match(workflow, /0720bf247bd76e6594ea28fa9c6f7c5242be774818997dbbeffc4da460c723bb/);
+    assert.match(workflow, /sha256sum --check/);
+  }
+});
+
+test("the model asset is not committed as an unverified or mutable binary", () => {
+  assert.equal(existsSync(new URL("../modules/nova-ref-vision/android/src/main/assets/efficientdet_lite0_int8.tflite", import.meta.url)), false);
+});
