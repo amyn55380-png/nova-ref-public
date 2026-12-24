@@ -38,6 +38,12 @@ assert.ok(localRoom.includes('verifyLocalEvidence'));
 assert.ok(localRoom.includes('INSUFFICIENT_EVIDENCE'));
 assert.ok(localRoom.includes('MODEL_NOT_VALIDATED'));
 assert.ok(localRoom.includes('state="blocked"'));
+assert.ok(localRoom.includes('evaluateDecisionReadiness'));
+assert.ok(localRoom.includes('EVALUATE EVIDENCE'));
+assert.ok(localRoom.includes('NO AUTOMATED REFEREE VERDICT'));
+assert.ok(localRoom.includes('OFFSIDE_GEOMETRY_NOT_VERIFIABLE'));
+assert.ok(localRoom.includes('updateLocalAnalysisDecisionReview'));
+assert.ok(fs.readFileSync('src/evidence/localAnalysisStore.ts','utf8').includes('decisionReview'));
 
 // Legacy case details may show metadata and historical results, but may not fetch media or start cloud AI.
 for (const forbidden of ['functions.invoke', 'createSignedUrl', 'consent_to_google_gemini', 'grantConsentAndAnalyze', 'retryAnalysis']) {
