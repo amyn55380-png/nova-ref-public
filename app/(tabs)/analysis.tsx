@@ -47,7 +47,7 @@ export default function AnalysisRoomScreen(){
  useEffect(()=>{void load();void getLocalVisionStatus().then(setModelStatus);},[load]);
  useFocusEffect(useCallback(()=>{void load();void getLocalVisionStatus().then(setModelStatus);},[load]));
  const current=items.find(x=>x.id===selected)??null;
- const readiness=current?evaluateDecisionReadiness({
+ const readiness=current&&integrity!==null?evaluateDecisionReadiness({
   incidentType,
   sourceIntegrityVerified:integrity===true,
   usableFrameCount:current.frames.length,
@@ -61,7 +61,7 @@ export default function AnalysisRoomScreen(){
   humanReviewAvailable:true,
   ...(incidentType==='OFFSIDE'?{offside:{cameraCalibrationVerified:false,pitchPlaneMappingVerified:false,ballContactMomentVerified:false,secondLastOpponentContextVerified:false,relevantBodyPartsVisible:false,measurementUncertaintyWithinTolerance:false}}:{}),
  }):null;
- const readinessLabel=readiness?.status==='EVIDENCE_INTEGRITY_FAILED'?'فشل سلامة الأدلة':readiness?.status==='OFFSIDE_GEOMETRY_NOT_VERIFIABLE'?'هندسة التسلل غير قابلة للتحقق':readiness?.status==='REFEREE_MODEL_NOT_VALIDATED'?'النموذج التحكيمي غير معتمد':readiness?.status==='REVIEW_READY'?'الأدلة جاهزة لمراجعة بشرية فقط':'الأدلة غير كافية';
+ const readinessLabel=!readiness?'بانتظار فحص سلامة الأدلة':readiness.status==='EVIDENCE_INTEGRITY_FAILED'?'فشل سلامة الأدلة':readiness?.status==='OFFSIDE_GEOMETRY_NOT_VERIFIABLE'?'هندسة التسلل غير قابلة للتحقق':readiness?.status==='REFEREE_MODEL_NOT_VALIDATED'?'النموذج التحكيمي غير معتمد':readiness?.status==='REVIEW_READY'?'الأدلة جاهزة لمراجعة بشرية فقط':'الأدلة غير كافية';
  const chooseEvidence=(id:string)=>{setSelected(id);setAudit('idle');setIntegrity(null);setVisionResults([]);setVisionProgress(0);setSavedAnalysisId(null);setError('');};
  const runAutomaticLocalPipeline=async()=>{
   if(!current||visionBusy||audit==='running')return;
