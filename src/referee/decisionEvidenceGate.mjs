@@ -95,12 +95,12 @@ export function evaluateDecisionReadiness(input) {
     const geometry = input.offside;
     if (!geometry || typeof geometry !== 'object') {
       missingEvidence.push(
-        'camera calibration',
-        'pitch-plane mapping',
-        'verified ball-contact moment',
-        'second-last-opponent context',
-        'visible relevant body parts',
-        'bounded measurement uncertainty',
+        'verified camera calibration',
+        'verified pitch-plane mapping',
+        'verified moment the ball was played',
+        'verified second-last-opponent context',
+        'visible relevant attacker body parts',
+        'measurement uncertainty within validated tolerance',
       );
       return result('OFFSIDE_GEOMETRY_NOT_VERIFIABLE', ['OFFSIDE_GEOMETRY_INPUT_MISSING'], missingEvidence);
     }
