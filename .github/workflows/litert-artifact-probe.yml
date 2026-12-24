@@ -26,7 +26,7 @@ jobs:
         with:
           gradle-version: "8.14.3"
 
-      - name: Resolve pinned LiteRT 2.5.0 artifacts from Google Maven
+      - name: Verify pinned LiteRT 2.5.0 AAR artifacts
         shell: bash
         run: |
           set -euo pipefail
@@ -42,34 +42,38 @@ jobs:
           }
 
           configurations {
-              litertCpu
-              litertGpu
+              litertCpuArtifact
+              litertGpuArtifact
           }
 
           dependencies {
-              litertCpu "com.google.ai.edge.litert:litert:2.5.0"
-              litertGpu "com.google.ai.edge.litert:litert-gpu:2.5.0"
+              litertCpuArtifact("com.google.ai.edge.litert:litert:2.5.0") {
+                  transitive = false
+              }
+              litertGpuArtifact("com.google.ai.edge.litert:litert-gpu:2.5.0") {
+                  transitive = false
+              }
           }
 
           tasks.register("verifyLiteRTArtifacts") {
               doLast {
-                  ["litertCpu", "litertGpu"].each { configurationName ->
-                      def configuration = configurations.getByName(configurationName)
-                      try {
-                          def files = configuration.resolve()
-                          if (files.isEmpty()) {
-                              throw new GradleException("No artifacts resolved for ${configurationName}")
-                          }
-                          files.each { file ->
-                              println("RESOLVED ${configurationName}: ${file.name} (${file.length()} bytes)")
-                          }
-                      } catch (Exception exception) {
-                          println("LITERT_RESOLUTION_DIAGNOSTIC ${configurationName}: ${exception.class.name}: ${exception.message}")
-                          exception.printStackTrace()
-                          throw exception
+                  [
+                      "litertCpuArtifact": "com.google.ai.edge.litert:litert:2.5.0",
+                      "litertGpuArtifact": "com.google.ai.edge.litert:litert-gpu:2.5.0"
+                  ].each { configurationName, expectedCoordinate ->
+                      def files = configurations.getByName(configurationName).resolve()
+                      if (files.size() != 1) {
+                          throw new GradleException("Expected exactly one direct artifact for ${expectedCoordinate}; got ${files.size()}")
                       }
+                      def artifact = files.first()
+                      if (!artifact.name.endsWith(".aar") || artifact.length() == 0) {
+                          throw new GradleException("Unexpected or empty artifact for ${expectedCoordinate}: ${artifact.name}")
+                      }
+                      println("DIRECT_ARTIFACT_VERIFIED ${expectedCoordinate} -> ${artifact.name} (${artifact.length()} bytes)")
+                      def digest = java.security.MessageDigest.getInstance("SHA-256").digest(artifact.bytes)
+                      println("SHA256 ${expectedCoordinate}: " + digest.collect { String.format("%02x", it) }.join())
                   }
               }
           }
           EOF
-          gradle --no-daemon --stacktrace --info verifyLiteRTArtifacts
+          gradle --no-daemon --stacktrace verifyLiteRTArtifacts
