@@ -4,10 +4,22 @@ import {useFocusEffect,Link} from 'expo-router';
 import {listLocalEvidence,verifyLocalEvidence,type SavedEvidenceFrame,type SavedEvidenceSummary} from '../../src/evidence/localEvidenceStore';
 import {detectLocalFrame,getLocalVisionStatus,type LocalFrameDetectionResult,type LocalVisionStatus} from '../../src/vision/localObjectDetection';
 import {saveLocalAnalysis} from '../../src/evidence/localAnalysisStore';
+import {evaluateDecisionReadiness, type IncidentType} from '../../src/referee/decisionEvidenceGate.mjs';
 
 const C={bg:'#070B14',surface:'#0D1625',panel:'#111E30',line:'#263B56',mint:'#75E2CF',cyan:'#6ABCEB',white:'#F3F7FC',muted:'#9EADC2',amber:'#F0C77A',red:'#F08E8E'};
 type AuditState='idle'|'running'|'passed'|'failed';
 type VisionFrameResult={frame:SavedEvidenceFrame;result:LocalFrameDetectionResult};
+const INCIDENT_OPTIONS: {id:IncidentType;ar:string;en:string}[]=[
+ {id:'OFFSIDE',ar:'تسلل',en:'OFFSIDE'},
+ {id:'FOUL',ar:'مخالفة / التحام',en:'FOUL'},
+ {id:'HANDBALL',ar:'لمسة يد',en:'HANDBALL'},
+ {id:'PENALTY',ar:'ركلة جزاء',en:'PENALTY'},
+ {id:'GOAL_VALIDITY',ar:'صحة هدف',en:'GOAL VALIDITY'},
+ {id:'VIOLENT_CONDUCT',ar:'سلوك عنيف',en:'VIOLENT CONDUCT'},
+ {id:'DOGSO',ar:'منع فرصة محققة',en:'DOGSO'},
+ {id:'BALL_OUT',ar:'خروج الكرة',en:'BALL OUT'},
+ {id:'OTHER',ar:'واقعة أخرى',en:'OTHER'},
+];
 function Stage({number,title,subtitle,state}:{number:string;title:string;subtitle:string;state:'passed'|'failed'|'blocked'|'pending'}) {
  const color=state==='passed'?C.mint:state==='failed'?C.red:state==='blocked'?C.amber:C.muted;
  const label=state==='passed'?'مكتمل / VERIFIED':state==='failed'?'فشل / FAILED':state==='blocked'?'متوقف بوضوح / BLOCKED':'لم يبدأ / NOT RUN';
@@ -30,10 +42,26 @@ export default function AnalysisRoomScreen(){
  const [visionBusy,setVisionBusy]=useState(false);
  const [visionProgress,setVisionProgress]=useState(0);
  const [savedAnalysisId,setSavedAnalysisId]=useState<string|null>(null);
+ const [incidentType,setIncidentType]=useState<IncidentType>('OFFSIDE');
  const load=useCallback(async()=>{try{const found=await listLocalEvidence();setItems(found);setSelected(current=>current&&found.some(x=>x.id===current)?current:found[0]?.id??null);setError('');}catch(e){setError(e instanceof Error?e.message:'تعذر قراءة أرشيف الأدلة المحلي.');}finally{setLoading(false);}},[]);
  useEffect(()=>{void load();void getLocalVisionStatus().then(setModelStatus);},[load]);
  useFocusEffect(useCallback(()=>{void load();void getLocalVisionStatus().then(setModelStatus);},[load]));
  const current=items.find(x=>x.id===selected)??null;
+ const readiness=current?evaluateDecisionReadiness({
+  incidentType,
+  sourceIntegrityVerified:integrity===true,
+  usableFrameCount:current.frames.length,
+  sourceTimestampsVerified:current.frames.length>0&&current.frames.every(frame=>frame.timestampBasis==='actual'),
+  relevantMomentVerified:false,
+  unobstructedRelevantView:false,
+  independentViewAvailable:false,
+  specializedModelValidated:false,
+  modelMatchesIncidentType:false,
+  modelCalibrationPassed:false,
+  humanReviewAvailable:true,
+  ...(incidentType==='OFFSIDE'?{offside:{cameraCalibrationVerified:false,pitchPlaneMappingVerified:false,ballContactMomentVerified:false,secondLastOpponentContextVerified:false,relevantBodyPartsVisible:false,measurementUncertaintyWithinTolerance:false}}:{}),
+ }):null;
+ const readinessLabel=readiness?.status==='EVIDENCE_INTEGRITY_FAILED'?'فشل سلامة الأدلة':readiness?.status==='OFFSIDE_GEOMETRY_NOT_VERIFIABLE'?'هندسة التسلل غير قابلة للتحقق':readiness?.status==='REFEREE_MODEL_NOT_VALIDATED'?'النموذج التحكيمي غير معتمد':readiness?.status==='REVIEW_READY'?'الأدلة جاهزة لمراجعة بشرية فقط':'الأدلة غير كافية';
  const chooseEvidence=(id:string)=>{setSelected(id);setAudit('idle');setIntegrity(null);setVisionResults([]);setVisionProgress(0);setSavedAnalysisId(null);setError('');};
  const runAutomaticLocalPipeline=async()=>{
   if(!current||visionBusy||audit==='running')return;
@@ -75,7 +103,32 @@ export default function AnalysisRoomScreen(){
   <View style={panel}><Text style={{color:C.white,fontSize:16,fontWeight:'900'}}>اختيار ملف الأدلة / Select evidence</Text>
    {loading?<ActivityIndicator color={C.mint}/>:items.length===0?<View style={{gap:9}}><Text style={{color:C.muted,fontSize:12}}>لا توجد أدلة محلية محفوظة على هذا الجهاز بعد.</Text><Link href="/(tabs)/case" style={{color:C.mint,fontWeight:'900'}}>فتح استوديو الفيديو ←</Link></View>:items.map(item=><TouchableOpacity key={item.id} onPress={()=>chooseEvidence(item.id)} style={{borderWidth:1,borderColor:selected===item.id?C.mint:C.line,backgroundColor:selected===item.id?'#122A2A':'#0B1422',borderRadius:12,padding:12,gap:5}}><Text style={{color:C.white,fontWeight:'800',fontSize:12}} numberOfLines={1}>{item.originalFileName||item.id}</Text><Text style={{color:C.muted,fontSize:10}}>{new Date(item.createdAt).toLocaleString()} · {item.frameCount} إطارات · {Math.round(item.sizeBytes/1024/1024*10)/10} MB</Text></TouchableOpacity>)}
   </View>
-  {current?<><View style={panel}><View style={{gap:4}}><Text style={{color:C.cyan,fontSize:10,fontWeight:'900',letterSpacing:1}}>EVIDENCE PREFLIGHT / 01</Text><Text style={{color:C.white,fontSize:17,fontWeight:'900'}}>بوابة التحقق من الأدلة</Text></View>
+  {current?<><View style={[panel,{borderColor:'#31516C'}]}>
+   <Text style={{color:C.cyan,fontSize:10,fontWeight:'900',letterSpacing:1}}>GUIDED INCIDENT INTAKE / START HERE</Text>
+   <Text style={{color:C.white,fontSize:18,fontWeight:'900'}}>ما الواقعة التي تريد مراجعتها؟</Text>
+   <Text style={{color:C.muted,fontSize:11,lineHeight:18}}>اختر نوع الواقعة فقط لتخصيص قائمة متطلبات الأدلة. الاختيار لا يُعد إثباتًا لوقوع المخالفة ولا يغيّر الفيديو.</Text>
+   <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>
+    {INCIDENT_OPTIONS.map(option=><TouchableOpacity key={option.id} accessibilityRole="button" accessibilityState={{selected:incidentType===option.id}} onPress={()=>setIncidentType(option.id)} style={{borderWidth:1,borderColor:incidentType===option.id?C.mint:C.line,backgroundColor:incidentType===option.id?'#15302F':'#0B1422',borderRadius:12,paddingVertical:10,paddingHorizontal:12,minWidth:'29%',gap:3}}>
+     <Text style={{color:incidentType===option.id?C.mint:C.white,fontSize:12,fontWeight:'900'}}>{option.ar}</Text>
+     <Text style={{color:C.muted,fontSize:8,fontWeight:'800'}}>{option.en}</Text>
+    </TouchableOpacity>)}
+   </View>
+   <View style={{backgroundColor:'#0B1422',borderRadius:13,padding:13,gap:7}}>
+    <Text style={{color:C.cyan,fontSize:10,fontWeight:'900'}}>EVIDENCE READINESS / حالة الدليل</Text>
+    <Text style={{color:readiness?.status==='EVIDENCE_INTEGRITY_FAILED'?C.red:C.amber,fontSize:15,fontWeight:'900'}}>{readinessLabel}</Text>
+    <Text style={{color:C.muted,fontSize:10,lineHeight:17}}>المفقود أو غير المثبت حتى الآن:</Text>
+    {(readiness?.missingEvidence??[]).slice(0,7).map((item,index)=><Text key={index} style={{color:C.white,fontSize:10,lineHeight:16}}>• {item}</Text>)}
+    {(readiness?.reasons??[]).map((item,index)=><Text key={'reason-'+index} style={{color:C.muted,fontSize:9}}>{item}</Text>)}
+    <Text style={{color:C.amber,fontSize:10,fontWeight:'900'}}>لا يوجد قرار آلي · NO AUTOMATED VERDICT</Text>
+   </View>
+   {incidentType==='OFFSIDE'?<View style={{borderLeftWidth:3,borderLeftColor:C.amber,paddingLeft:10,gap:4}}>
+    <Text style={{color:C.amber,fontSize:11,fontWeight:'900'}}>متطلبات التسلل الدقيقة</Text>
+    <Text style={{color:C.muted,fontSize:10,lineHeight:17}}>يلزم تحديد لحظة لعب/لمس الكرة، ومعايرة الكاميرا وإسقاط أرضية الملعب، وتحديد ثاني آخر منافس، وظهور أجزاء الجسم ذات الصلة وقياس عدم اليقين. لا نرسم خط تسلل تخمينيًا.</Text>
+   </View>:<View style={{borderLeftWidth:3,borderLeftColor:C.cyan,paddingLeft:10,gap:4}}>
+    <Text style={{color:C.cyan,fontSize:11,fontWeight:'900'}}>مراجعة الواقعة المختارة</Text>
+    <Text style={{color:C.muted,fontSize:10,lineHeight:17}}>نحتاج لحظة الواقعة بوضوح، زاوية رؤية غير محجوبة، وسياقًا كافيًا. رصد person أو sports ball وحده لا يثبت احتكاكًا أو لمسة يد أو مخالفة.</Text>
+   </View>}
+  </View><View style={panel}><View style={{gap:4}}><Text style={{color:C.cyan,fontSize:10,fontWeight:'900',letterSpacing:1}}>EVIDENCE PREFLIGHT / 01</Text><Text style={{color:C.white,fontSize:17,fontWeight:'900'}}>بوابة التحقق من الأدلة</Text></View>
    <Stage number="01" title="ملف المصدر والبيانات الوصفية" subtitle="تم العثور على سجل محلي وبيانات الفيديو المحفوظة." state="passed"/>
    <Stage number="02" title="سلامة الفيديو والإطارات SHA-256" subtitle="يُعاد حساب بصمة الفيديو وكل إطار محفوظ ومقارنتها بالسجل." state={audit==='running'?'pending':audit==='idle'?'pending':state}/>
    <Stage number="03" title="توفر نموذج الرصد العام على الجهاز" subtitle={modelStatus?.modelAvailable?'ملف EfficientDet-Lite0 موجود داخل نسخة Android؛ لم يُثبت بعد أداءه على هاتفك.':'ملف النموذج غير موجود في هذه النسخة أو الوحدة الأصلية غير متاحة.'} state={modelStatus?.modelAvailable?'passed':'blocked'}/>
