@@ -93,3 +93,22 @@ Not implemented by this change:
 - Calibrated offside lines or spatial measurements.
 - IFAB legal interpretation engine.
 - Professional decision accuracy, physical-device validation, or completed referee-decision reports.
+
+## Public research datasets and licensing checks (reviewed 2026-12-25)
+
+- SoccerNet maintains separate tasks for camera calibration, player tracking, re-identification, and ball-action spotting. Its repository describes the calibration and tracking resources as public, while some ball-action datasets are gated or NDA-gated. Access availability is not a redistribution or commercial-use license. Obtain and archive the specific dataset terms before any training or bundled use.
+- The SoccerNet tracking challenge material includes full-game/clip tracking annotations, but challenge data access and usage rules must be followed. It is a research benchmark, not a ready-made offside decision model.
+- TACDEC contains tackle-event clips and labels, but its stated terms restrict use to research and education; competition or commercial use requires prior written permission. It must not be assumed eligible for a production commercial app without that permission.
+- SoccerNet's original action-spotting benchmark focuses on sparse events such as goals, cards, and substitutions; it does not provide the comprehensive referee adjudication labels needed for handball, DOGSO, penalty decisions, or offside legality.
+- The official IFAB document index lists the 2026/27 Laws of the Game in Arabic and English. For a match played under that edition, retrieve the applicable official edition and record its exact law/version metadata; do not silently use a latest URL for historical matches.
+
+References:
+- https://github.com/SoccerNet/SoccerNet
+- https://github.com/SoccerNet/sn-tracking
+- https://github.com/SoccerNet/sn-calibration
+- https://datasets.simula.no/tacdec/
+- https://zenodo.org/records/10611979
+- https://www.theifab.com/documents/?language=en
+- https://theifab.com/laws/latest/offside/
+
+No dataset listed above alone provides complete ground truth for all refereeing decisions. Dataset rights and the lack of comprehensive adjudicated labels are release blockers for a truthful professional-accuracy claim.
