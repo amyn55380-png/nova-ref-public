@@ -46,13 +46,19 @@ class NovaRefVisionModule : Module() {
     // AsyncFunction is dispatched away from the JavaScript thread. A single
     // lock protects the reusable detector because MediaPipe detector instances
     // are not shared concurrently between frame calls.
-    AsyncFunction("detectFrame") { imageUri: String, timestampSeconds: Double ->
+    AsyncFunction("detectFrame") { imageUri: String, timestampSeconds: Double, timestampBasis: String ->
       synchronized(detectorLock) {
         val context = appContext.reactContext
           ?: throw IllegalStateException("ANDROID_CONTEXT_UNAVAILABLE")
         val activeDetector = getOrCreateDetector(context)
         val bytes = readFrameBytes(context, imageUri)
         val sourceHash = sha256(bytes)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0 ||
+          bounds.outWidth > 4096 || bounds.outHeight > 4096 ||
+          bounds.outWidth.toLong() * bounds.outHeight.toLong() > 16_000_000L
+        ) throw IllegalArgumentException("FRAME_DIMENSIONS_UNSUPPORTED")
         val options = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }
         val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
           ?: throw IllegalArgumentException("FRAME_DECODE_FAILED")
@@ -62,7 +68,9 @@ class NovaRefVisionModule : Module() {
           val result: ObjectDetectorResult = activeDetector.detect(mpImage)
           val elapsed = SystemClock.elapsedRealtime() - startedAt
           val detections = result.detections().mapNotNull { detection ->
-            val category = detection.categories().maxByOrNull { it.score() } ?: return@mapNotNull null
+            val category = detection.categories()
+              .filter { it.categoryName() == "person" || it.categoryName() == "sports ball" }
+              .maxByOrNull { it.score() } ?: return@mapNotNull null
             val box = detection.boundingBox()
             val left = box.left.toDouble().coerceIn(0.0, bitmap.width.toDouble())
             val top = box.top.toDouble().coerceIn(0.0, bitmap.height.toDouble())
@@ -83,7 +91,7 @@ class NovaRefVisionModule : Module() {
             "modelScope" to "GENERIC_COCO_OBJECT_DETECTION_ONLY",
             "refereeDecisionModel" to false,
             "timestampSeconds" to timestampSeconds,
-            "timestampBasis" to "SAVED_FRAME_TIMESTAMP",
+            "timestampBasis" to timestampBasis,
             "sourceFrameSha256" to sourceHash,
             "imageWidth" to bitmap.width,
             "imageHeight" to bitmap.height,
