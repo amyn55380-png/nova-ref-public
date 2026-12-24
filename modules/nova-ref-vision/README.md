@@ -5,7 +5,7 @@ This local Expo module runs MediaPipe Tasks Vision ObjectDetector on Android. It
 ## Model
 
 - Artifact: `efficientdet_lite0_int8.tflite`
-- Source: https://huggingface.co/litert-community/MediaPipe-ObjectDetector-EfficientDet-Lite0
+- Source: https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/int8/1/efficientdet_lite0.tflite (Google-hosted artifact; model card: https://huggingface.co/litert-community/MediaPipe-ObjectDetector-EfficientDet-Lite0)
 - License declared by model publisher: Apache-2.0
 - SHA-256: `0720bf247bd76e6594ea28fa9c6f7c5242be774818997dbbeffc4da460c723bb`
 - Input: 320×320 RGB
