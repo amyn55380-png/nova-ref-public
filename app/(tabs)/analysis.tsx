@@ -33,22 +33,6 @@ export default function AnalysisRoomScreen(){
  useFocusEffect(useCallback(()=>{void load();void getLocalVisionStatus().then(setModelStatus);},[load]));
  const current=items.find(x=>x.id===selected)??null;
  const chooseEvidence=(id:string)=>{setSelected(id);setAudit('idle');setIntegrity(null);setVisionResults([]);setVisionProgress(0);setError('');};
- const runAudit=async()=>{if(!current||audit==='running')return;setAudit('running');setIntegrity(null);setError('');try{const valid=await verifyLocalEvidence(current.id);setIntegrity(valid);setAudit(valid?'passed':'failed');}catch(e){setIntegrity(false);setAudit('failed');setError(e instanceof Error?e.message:'تعذر إكمال فحص سلامة الأدلة.');}};
- const runLocalPerception=async()=>{
-  if(!current||!modelStatus?.modelAvailable||visionBusy||current.frames.length===0)return;
-  setVisionBusy(true);setVisionResults([]);setVisionProgress(0);setError('');
-  const completed:VisionFrameResult[]=[];
-  try{
-   for(let index=0;index<current.frames.length;index+=1){
-    const frame=current.frames[index];
-    const result=await detectLocalFrame(frame.uri,frame.timestampSeconds,frame.timestampBasis,frame.sha256);
-    completed.push({frame,result});
-    setVisionResults([...completed]);
-    setVisionProgress(index+1);
-   }
-  }catch(e){setError(e instanceof Error?e.message:'تعذر تشغيل الرصد البصري المحلي.');}
-  finally{setVisionBusy(false);}
- };
  const runAutomaticLocalPipeline=async()=>{
   if(!current||visionBusy||audit==='running')return;
   setAudit('running');setIntegrity(null);setVisionBusy(true);setVisionResults([]);setVisionProgress(0);setError('');
@@ -70,13 +54,12 @@ export default function AnalysisRoomScreen(){
    }
   }catch(e){
    setError(e instanceof Error?e.message:'تعذر إكمال مسار التحليل المحلي.');
-   if(integrity!==false&&audit!=='failed')setAudit('failed');
   }finally{setVisionBusy(false);}
  };
  const refresh=async()=>{setRefreshing(true);await load();const status=await getLocalVisionStatus();setModelStatus(status);setRefreshing(false);};
  const panel={backgroundColor:C.panel,borderColor:C.line,borderWidth:1,borderRadius:19,padding:16,gap:11} as const;
  const state=audit==='passed'?'passed':audit==='failed'?'failed':'pending';
- const stage04=visionResults.length>0?'passed':modelStatus?.modelAvailable?'pending':'blocked';
+ const stage04=visionResults.length===0?(modelStatus?.modelAvailable?'pending':'blocked'):(visionResults.length===current?.frames.length&&!visionBusy?'passed':'pending');
  const detectedCount=visionResults.reduce((sum,item)=>sum+item.result.detections.length,0);
  return <ScrollView style={{flex:1,backgroundColor:C.bg}} contentContainerStyle={{padding:19,paddingTop:56,paddingBottom:42,gap:16}} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={C.mint}/>}>
   <View style={{gap:5}}><Text style={{color:C.mint,fontSize:10,fontWeight:'900',letterSpacing:2}}>NOVA REF / LOCAL ANALYSIS ROOM</Text><Text style={{color:C.white,fontSize:27,fontWeight:'900'}}>غرفة التحليل المحلية</Text><Text style={{color:C.muted,fontSize:12,lineHeight:20}}>مشاهدة الأدلة والرصد البصري على الهاتف. لا يغادر الفيديو أو الإطارات هذا الجهاز.</Text></View>
