@@ -131,7 +131,7 @@ jobs:
           MODEL="$ASSET_DIR/efficientdet_lite0_int8.tflite"
           mkdir -p "$ASSET_DIR"
           curl --fail --location --retry 3 --retry-all-errors \
-            "https://huggingface.co/litert-community/MediaPipe-ObjectDetector-EfficientDet-Lite0/resolve/2c3b2e3/efficientdet_lite0_int8.tflite?download=true" \
+            "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/int8/1/efficientdet_lite0.tflite" \
             --output "$MODEL"
           echo "0720bf247bd76e6594ea28fa9c6f7c5242be774818997dbbeffc4da460c723bb  $MODEL" | sha256sum --check -
           test "$(wc -c < "$MODEL")" -eq 4602795
