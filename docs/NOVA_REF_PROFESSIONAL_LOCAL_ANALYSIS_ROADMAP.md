@@ -107,3 +107,16 @@ The current implementation uses MediaPipe Tasks Vision and EfficientDet-Lite0 IN
 - MediaPipe Tasks Vision: https://ai.google.dev/edge/mediapipe/solutions/vision/object_detector
 - EfficientDet-Lite0 model: https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/int8/1/efficientdet_lite0.tflite
 - IFAB Laws of the Game: https://www.theifab.com/laws-of-the-game-documents/
+
+## Decision-evidence foundation added on 2026-12-25
+
+A separate development branch, `feat/nova-ref-decision-evidence-foundation`, now contains:
+- A deterministic incident taxonomy and fail-closed evidence-readiness gate.
+- Explicit source-integrity, timestamp, incident-moment, and unobstructed-view requirements.
+- An offside geometry gate for camera calibration, pitch-plane mapping, ball-contact moment, second-last-opponent context, visible body parts, and quantified measurement uncertainty.
+- Explicit `OFFSIDE_GEOMETRY_NOT_VERIFIABLE` and `REFEREE_MODEL_NOT_VALIDATED` abstention states.
+- A hard contract that this foundation never issues an automated referee verdict.
+- Node tests covering integrity failures, missing evidence, offside uncertainty, unsupported incident labels, and no-verdict behavior.
+- A detailed decision-engine specification at `docs/REFEREE_DECISION_ENGINE_SPEC.md`.
+
+This is a tested-design foundation only once CI passes. It does not add football-specific models, full-video tracking, IFAB interpretation, calibrated offside measurements, or professional decision accuracy. Do not merge this branch or PR without owner approval.
