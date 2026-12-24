@@ -112,3 +112,5 @@ References:
 - https://theifab.com/laws/latest/offside/
 
 No dataset listed above alone provides complete ground truth for all refereeing decisions. Dataset rights and the lack of comprehensive adjudicated labels are release blockers for a truthful professional-accuracy claim.
+
+Implementation note: the offside missing-geometry labels are normalized to the same explicit evidence descriptions used by the regression tests; the follow-up CI run must verify the corrected branch head.
