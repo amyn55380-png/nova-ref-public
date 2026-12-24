@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 const intake = fs.readFileSync('app/(tabs)/case.tsx', 'utf8');
 const evidenceStore = fs.readFileSync('src/evidence/localEvidenceStore.ts', 'utf8');
 const localRoom = fs.readFileSync('app/(tabs)/analysis.tsx', 'utf8');
+const decisionGate = fs.readFileSync('src/referee/decisionEvidenceGate.mjs', 'utf8');
 const caseDetails = fs.readFileSync('app/case/[id].tsx', 'utf8');
 const cloudFunction = fs.readFileSync('supabase/functions/analyze-case/index.ts', 'utf8');
 const privacyMigration = fs.readFileSync('supabase/migrations/20261224000100_nova_ref_local_only_privacy_lock.sql', 'utf8');
@@ -41,7 +42,8 @@ assert.ok(localRoom.includes('state="blocked"'));
 assert.ok(localRoom.includes('evaluateDecisionReadiness'));
 assert.ok(localRoom.includes('EVALUATE EVIDENCE'));
 assert.ok(localRoom.includes('NO AUTOMATED REFEREE VERDICT'));
-assert.ok(localRoom.includes('OFFSIDE_GEOMETRY_NOT_VERIFIABLE'));
+assert.ok(decisionGate.includes("'OFFSIDE_GEOMETRY_NOT_VERIFIABLE'"), 'The decision gate must expose the explicit offside geometry failure status.');
+assert.ok(localRoom.includes('decisionReview.status'), 'Analysis Room must render the readiness status returned by the decision gate.');
 assert.ok(localRoom.includes('updateLocalAnalysisDecisionReview'));
 assert.ok(fs.readFileSync('src/evidence/localAnalysisStore.ts','utf8').includes('decisionReview'));
 
