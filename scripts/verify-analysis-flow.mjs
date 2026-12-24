@@ -68,7 +68,7 @@ assert.ok(!/(from\s+['"]@\/lib\/supabase|supabase\.(from|functions)|functions\.i
 assert.ok(caseDetails.includes('geometry_integrity'));
 assert.ok(truthRoom.includes('listLocalEvidence'));
 assert.ok(truthRoom.includes('listLocalAnalyses'));
-assert.ok(!/(from\\s+['\"]@\\/lib\\/supabase|supabase\\.(from|functions)|functions\\.invoke)/i.test(truthRoom));
+assert.ok(!/(from\s+['"]@\/lib\/supabase|supabase\.(from|functions)|functions\.invoke)/i.test(truthRoom));
 
 const tabs = fs.readFileSync('app/(tabs)/_layout.tsx', 'utf8');
 assert.ok(tabs.includes('name="analysis"'));
