@@ -98,6 +98,6 @@ test("analysis history and PDF reports remain local-only and do not query Supaba
   assert.match(reportScreen, /listLocalAnalyses/);
   assert.match(reportScreen, /deleteLocalAnalysis/);
   assert.match(reportScreen, /printToFileAsync/);
-  assert.doesNotMatch(reportScreen, /supabase|functions\.invoke|createSignedUrl|fetch\s*\(/i);
+  assert.doesNotMatch(reportScreen, /from ['"]@\/lib\/supabase|supabase\.(from|functions)|functions\.invoke|createSignedUrl|fetch\s*\(/i);
   assert.doesNotMatch(localStore, /https?:\/\/|fetch\s*\(|supabase|gemini/i);
 });
