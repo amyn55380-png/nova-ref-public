@@ -41,7 +41,9 @@ Pull request: #24 (Draft; do not merge without owner approval).
 - The Analysis Room offers one action that first verifies the source video and all persisted frame hashes.
 - Only after integrity passes does it invoke local object detection on each saved frame.
 - The interface exposes actual per-frame detections and explicitly labels the output as generic perception.
-- The current result set is session-only; persistent analysis records and PDF reports are not yet implemented.
+- Completed generic detection runs are persisted as versioned JSON records in app-private local storage, including source-video SHA-256, per-frame SHA-256, timestamp basis, model ID, inference duration, bounding boxes, and explicit limitations.
+- The Reports screen reads only this local history, supports local deletion of a report record, and exports a bilingual-context PDF observation report from the saved data. It does not query Supabase or fetch remote evidence.
+- These are generic object-observation reports, not referee-decision reports; no verdict is generated.
 - The workflow does not analyze every source-video frame. It does not infer fouls, handball, penalties, goals, violent conduct, DOGSO, ball-out, or offside.
 
 ### Privacy boundary
@@ -74,7 +76,8 @@ Pull request: #24 (Draft; do not merge without owner approval).
 - [ ] Full-video local decode and temporal processing implemented and measured.
 - [ ] Football-specific event models validated against a documented independent benchmark.
 - [ ] Offside geometry evidence gates and versioned IFAB mapping validated.
-- [ ] Local persistent reports, export, and deletion tested.
+- [x] Local generic-detection history, provenance, PDF observation export, and report-record deletion implemented in source.
+- [ ] Local history/PDF export and deletion verified on a physical Android device.
 - [ ] Privacy, performance, accessibility, and release audits pass.
 
 ## Model and runtime notes
