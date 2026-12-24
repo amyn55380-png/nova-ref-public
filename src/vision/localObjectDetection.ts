@@ -25,7 +25,7 @@ export type LocalFrameDetectionResult = {
   modelScope: 'GENERIC_COCO_OBJECT_DETECTION_ONLY';
   refereeDecisionModel: false;
   timestampSeconds: number;
-  timestampBasis: 'SAVED_FRAME_TIMESTAMP';
+  timestampBasis: 'actual' | 'requested';
   sourceFrameSha256: string;
   imageWidth: number;
   imageHeight: number;
@@ -35,7 +35,7 @@ export type LocalFrameDetectionResult = {
 
 type NativeVisionModule = {
   getModelStatus(): Promise<Omit<LocalVisionStatus, 'status'> & { status: string }>;
-  detectFrame(uri: string, timestampSeconds: number): Promise<LocalFrameDetectionResult>;
+  detectFrame(uri: string, timestampSeconds: number, timestampBasis: 'actual' | 'requested'): Promise<LocalFrameDetectionResult>;
 };
 
 function nativeVision(): NativeVisionModule {
@@ -86,5 +86,9 @@ export async function detectLocalFrame(
   if (!Number.isFinite(timestampSeconds) || timestampSeconds < 0) {
     throw new Error('INVALID_FRAME_TIMESTAMP');
   }
-  return nativeVision().detectFrame(uri, timestampSeconds);
+  const result = await nativeVision().detectFrame(uri, timestampSeconds, timestampBasis);
+  if (result.sourceFrameSha256.toLowerCase() !== expectedSha256.toLowerCase()) {
+    throw new Error('FRAME_HASH_MISMATCH');
+  }
+  return result;
 }
