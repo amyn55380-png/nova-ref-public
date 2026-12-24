@@ -1,0 +1,114 @@
+import {useCallback,useEffect,useState} from 'react';
+import {ActivityIndicator,Image,RefreshControl,ScrollView,Text,TouchableOpacity,View} from 'react-native';
+import {useFocusEffect,Link} from 'expo-router';
+import {listLocalEvidence,verifyLocalEvidence,type SavedEvidenceFrame,type SavedEvidenceSummary} from '../../src/evidence/localEvidenceStore';
+import {detectLocalFrame,getLocalVisionStatus,type LocalFrameDetectionResult,type LocalVisionStatus} from '../../src/vision/localObjectDetection';
+import {saveLocalAnalysis} from '../../src/evidence/localAnalysisStore';
+
+const C={bg:'#070B14',surface:'#0D1625',panel:'#111E30',line:'#263B56',mint:'#75E2CF',cyan:'#6ABCEB',white:'#F3F7FC',muted:'#9EADC2',amber:'#F0C77A',red:'#F08E8E'};
+type AuditState='idle'|'running'|'passed'|'failed';
+type VisionFrameResult={frame:SavedEvidenceFrame;result:LocalFrameDetectionResult};
+function Stage({number,title,subtitle,state}:{number:string;title:string;subtitle:string;state:'passed'|'failed'|'blocked'|'pending'}) {
+ const color=state==='passed'?C.mint:state==='failed'?C.red:state==='blocked'?C.amber:C.muted;
+ const label=state==='passed'?'مكتمل / VERIFIED':state==='failed'?'فشل / FAILED':state==='blocked'?'متوقف بوضوح / BLOCKED':'لم يبدأ / NOT RUN';
+ return <View style={{flexDirection:'row',gap:12,paddingVertical:12,borderTopWidth:1,borderTopColor:C.line}}>
+  <View style={{width:30,height:30,borderRadius:10,backgroundColor:'#14243A',alignItems:'center',justifyContent:'center'}}><Text style={{color:C.cyan,fontWeight:'900'}}>{number}</Text></View>
+  <View style={{flex:1,gap:4}}><Text style={{color:C.white,fontSize:13,fontWeight:'900'}}>{title}</Text><Text style={{color:C.muted,fontSize:11,lineHeight:17}}>{subtitle}</Text></View>
+  <Text style={{color,fontSize:9,fontWeight:'900',alignSelf:'center'}}>{label}</Text>
+ </View>;
+}
+export default function AnalysisRoomScreen(){
+ const [items,setItems]=useState<SavedEvidenceSummary[]>([]);
+ const [selected,setSelected]=useState<string|null>(null);
+ const [loading,setLoading]=useState(true);
+ const [refreshing,setRefreshing]=useState(false);
+ const [audit,setAudit]=useState<AuditState>('idle');
+ const [integrity,setIntegrity]=useState<boolean|null>(null);
+ const [error,setError]=useState('');
+ const [modelStatus,setModelStatus]=useState<LocalVisionStatus|null>(null);
+ const [visionResults,setVisionResults]=useState<VisionFrameResult[]>([]);
+ const [visionBusy,setVisionBusy]=useState(false);
+ const [visionProgress,setVisionProgress]=useState(0);
+ const [savedAnalysisId,setSavedAnalysisId]=useState<string|null>(null);
+ const load=useCallback(async()=>{try{const found=await listLocalEvidence();setItems(found);setSelected(current=>current&&found.some(x=>x.id===current)?current:found[0]?.id??null);setError('');}catch(e){setError(e instanceof Error?e.message:'تعذر قراءة أرشيف الأدلة المحلي.');}finally{setLoading(false);}},[]);
+ useEffect(()=>{void load();void getLocalVisionStatus().then(setModelStatus);},[load]);
+ useFocusEffect(useCallback(()=>{void load();void getLocalVisionStatus().then(setModelStatus);},[load]));
+ const current=items.find(x=>x.id===selected)??null;
+ const chooseEvidence=(id:string)=>{setSelected(id);setAudit('idle');setIntegrity(null);setVisionResults([]);setVisionProgress(0);setSavedAnalysisId(null);setError('');};
+ const runAutomaticLocalPipeline=async()=>{
+  if(!current||visionBusy||audit==='running')return;
+  setAudit('running');setIntegrity(null);setVisionBusy(true);setVisionResults([]);setVisionProgress(0);setSavedAnalysisId(null);setError('');
+  try{
+   // Integrity is a hard precondition: never run inference on altered or incomplete evidence.
+   const valid=await verifyLocalEvidence(current.id);
+   setIntegrity(valid);setAudit(valid?'passed':'failed');
+   if(!valid)throw new Error('EVIDENCE_INTEGRITY_FAILED: بصمة الفيديو أو أحد الإطارات لا تطابق السجل المحلي.');
+   const status=await getLocalVisionStatus();setModelStatus(status);
+   if(!status.modelAvailable)throw new Error('LOCAL_MODEL_UNAVAILABLE: نموذج الرصد المحلي غير متاح في هذه النسخة.');
+   if(current.frames.length===0)throw new Error('NO_SAVED_FRAMES: لا توجد إطارات محفوظة قابلة للرصد.');
+   const completed:VisionFrameResult[]=[];
+   for(let index=0;index<current.frames.length;index+=1){
+    const frame=current.frames[index];
+    const result=await detectLocalFrame(frame.uri,frame.timestampSeconds,frame.timestampBasis,frame.sha256);
+    completed.push({frame,result});
+    setVisionResults([...completed]);
+    setVisionProgress(index+1);
+   }
+   const saved=await saveLocalAnalysis({
+    evidenceId:current.id,
+    sourceVideoSha256:current.sha256,
+    frames:completed.map(({frame,result})=>({imageFileName:frame.imageFileName,timestampSeconds:frame.timestampSeconds,timestampBasis:frame.timestampBasis,sha256:frame.sha256,result})),
+   });
+   setSavedAnalysisId(saved.id);
+  }catch(e){
+   setError(e instanceof Error?e.message:'تعذر إكمال مسار التحليل المحلي.');
+  }finally{setVisionBusy(false);}
+ };
+ const refresh=async()=>{setRefreshing(true);await load();const status=await getLocalVisionStatus();setModelStatus(status);setRefreshing(false);};
+ const panel={backgroundColor:C.panel,borderColor:C.line,borderWidth:1,borderRadius:19,padding:16,gap:11} as const;
+ const state=audit==='passed'?'passed':audit==='failed'?'failed':'pending';
+ const stage04=visionResults.length===0?(modelStatus?.modelAvailable?'pending':'blocked'):(visionResults.length===current?.frames.length&&!visionBusy?'passed':'pending');
+ const detectedCount=visionResults.reduce((sum,item)=>sum+item.result.detections.length,0);
+ return <ScrollView style={{flex:1,backgroundColor:C.bg}} contentContainerStyle={{padding:19,paddingTop:56,paddingBottom:42,gap:16}} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={C.mint}/>}>
+  <View style={{gap:5}}><Text style={{color:C.mint,fontSize:10,fontWeight:'900',letterSpacing:2}}>NOVA REF / LOCAL ANALYSIS ROOM</Text><Text style={{color:C.white,fontSize:27,fontWeight:'900'}}>غرفة التحليل المحلية</Text><Text style={{color:C.muted,fontSize:12,lineHeight:20}}>مشاهدة الأدلة والرصد البصري على الهاتف. لا يغادر الفيديو أو الإطارات هذا الجهاز.</Text></View>
+  <View style={{backgroundColor:'#102923',borderColor:'#32645D',borderWidth:1,borderRadius:16,padding:14,gap:5}}><Text style={{color:C.mint,fontWeight:'900'}}>LOCAL-ONLY EVIDENCE BOUNDARY</Text><Text style={{color:C.white,fontSize:11,lineHeight:19}}>يعمل الرصد داخل Android على الإطارات المحفوظة محليًا. لا توجد اتصالات Supabase أو Gemini أو خدمات شبكية في مسار الفيديو. الرصد العام ليس حكمًا تحكيميًا.</Text></View>
+  <View style={panel}><Text style={{color:C.white,fontSize:16,fontWeight:'900'}}>اختيار ملف الأدلة / Select evidence</Text>
+   {loading?<ActivityIndicator color={C.mint}/>:items.length===0?<View style={{gap:9}}><Text style={{color:C.muted,fontSize:12}}>لا توجد أدلة محلية محفوظة على هذا الجهاز بعد.</Text><Link href="/(tabs)/case" style={{color:C.mint,fontWeight:'900'}}>فتح استوديو الفيديو ←</Link></View>:items.map(item=><TouchableOpacity key={item.id} onPress={()=>chooseEvidence(item.id)} style={{borderWidth:1,borderColor:selected===item.id?C.mint:C.line,backgroundColor:selected===item.id?'#122A2A':'#0B1422',borderRadius:12,padding:12,gap:5}}><Text style={{color:C.white,fontWeight:'800',fontSize:12}} numberOfLines={1}>{item.originalFileName||item.id}</Text><Text style={{color:C.muted,fontSize:10}}>{new Date(item.createdAt).toLocaleString()} · {item.frameCount} إطارات · {Math.round(item.sizeBytes/1024/1024*10)/10} MB</Text></TouchableOpacity>)}
+  </View>
+  {current?<><View style={panel}><View style={{gap:4}}><Text style={{color:C.cyan,fontSize:10,fontWeight:'900',letterSpacing:1}}>EVIDENCE PREFLIGHT / 01</Text><Text style={{color:C.white,fontSize:17,fontWeight:'900'}}>بوابة التحقق من الأدلة</Text></View>
+   <Stage number="01" title="ملف المصدر والبيانات الوصفية" subtitle="تم العثور على سجل محلي وبيانات الفيديو المحفوظة." state="passed"/>
+   <Stage number="02" title="سلامة الفيديو والإطارات SHA-256" subtitle="يُعاد حساب بصمة الفيديو وكل إطار محفوظ ومقارنتها بالسجل." state={audit==='running'?'pending':audit==='idle'?'pending':state}/>
+   <Stage number="03" title="توفر نموذج الرصد العام على الجهاز" subtitle={modelStatus?.modelAvailable?'ملف EfficientDet-Lite0 موجود داخل نسخة Android؛ لم يُثبت بعد أداءه على هاتفك.':'ملف النموذج غير موجود في هذه النسخة أو الوحدة الأصلية غير متاحة.'} state={modelStatus?.modelAvailable?'passed':'blocked'}/>
+   <Stage number="04" title="استدلال فعلي على الإطارات المحفوظة" subtitle={visionResults.length?('تم فحص '+visionResults.length+' إطارًا ورصد '+detectedCount+' عنصرًا عامًا.'):'لم يتم تشغيل الاستدلال بعد؛ لن نعرض نتائج افتراضية.'} state={stage04}/>
+   <Stage number="05" title="تصنيف الواقعة والتحليل القانوني" subtitle="متوقف: لا يوجد بعد نموذج متخصص مُتحقق منه لقرارات التحكيم." state="blocked"/>
+   {audit==='passed'?<Text style={{color:C.mint,fontSize:12,fontWeight:'800'}}>نجح فحص سلامة النسخة المحلية قبل الرصد.</Text>:null}
+   {audit==='failed'?<Text style={{color:C.red,fontSize:12,fontWeight:'800'}}>فشل شرط سلامة الأدلة أو أحد متطلبات التحليل. لا يصدر قرار تحكيمي.</Text>:null}
+   {!!error?<Text style={{color:C.amber,fontSize:11,lineHeight:18}}>{error}</Text>:null}
+   <Text style={{color:C.muted,fontSize:10,lineHeight:17}}>بصمة المصدر المسجلة: {current.sha256}</Text>
+  </View>
+  <View style={[panel,{borderColor:modelStatus?.modelAvailable?'#32645D':'#57452A'}]}>
+   <Text style={{color:C.cyan,fontSize:10,fontWeight:'900',letterSpacing:1}}>ON-DEVICE VISION / 02</Text>
+   <Text style={{color:C.white,fontSize:18,fontWeight:'900'}}>رصد اللاعبين والكرة</Text>
+   <Text style={{color:C.muted,fontSize:11,lineHeight:19}}>النموذج الحالي EfficientDet-Lite0 (COCO) يرصد عناصر عامة مثل person وsports ball. لا يتعرف على المخالفات ولا يقرر التسلل أو صحة الهدف.</Text>
+   <Text style={{color:modelStatus?.modelAvailable?C.mint:C.amber,fontSize:11,fontWeight:'900'}}>{modelStatus?.modelAvailable?'MODEL AVAILABLE · ANDROID LOCAL':'MODEL NOT READY · '+(modelStatus?.status??'CHECKING')}</Text>
+   <TouchableOpacity disabled={!modelStatus?.modelAvailable||visionBusy||audit==='running'||current.frames.length===0} onPress={()=>void runAutomaticLocalPipeline()} style={{backgroundColor:modelStatus?.modelAvailable?'#1D4C50':'#263348',borderRadius:12,padding:14,alignItems:'center',opacity:visionBusy||audit==='running'||!modelStatus?.modelAvailable?0.55:1}}>
+    <Text style={{color:C.white,fontWeight:'900'}}>{visionBusy?('جارٍ الفحص والرصد '+visionProgress+'/'+current.frames.length+'…'):'ابدأ التحليل المحلي التلقائي / RUN LOCAL ANALYSIS'}</Text>
+   </TouchableOpacity>
+   <Text style={{color:C.muted,fontSize:10,lineHeight:17}}>بضغطة واحدة: فحص سلامة المصدر والإطارات أولًا، ثم تشغيل النموذج على الإطارات الستة المحفوظة كحد أقصى. لا يشمل ذلك كل إطارات الفيديو ولا يصدر قرارًا تحكيميًا.</Text>
+   {visionBusy?<View style={{height:5,backgroundColor:'#263348',borderRadius:5,overflow:'hidden'}}><View style={{height:5,width:(visionProgress/Math.max(current.frames.length,1)*100)+'%',backgroundColor:C.mint}}/></View>:null}
+   {visionResults.length>0?<Text style={{color:C.mint,fontSize:11,fontWeight:'800'}}>اكتمل الرصد لهذه العينة: {visionResults.length} إطار · {detectedCount} رصد عام. {savedAnalysisId?'حُفظ سجل الرصد محليًا على الجهاز.':'جارٍ حفظ سجل الرصد المحلي أو تعذر حفظه؛ راجع رسالة الحالة أعلاه.'} لا يوجد حكم تحكيمي.</Text>:null}
+   {savedAnalysisId?<Link href="/(tabs)/report" style={{color:C.mint,fontWeight:'900'}}>فتح سجل التحليلات والتقارير المحلية ←</Link>:null}
+  </View>
+  {visionResults.map(({frame,result},index)=><View key={frame.imageFileName} style={panel}>
+   <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Text style={{color:C.white,fontWeight:'900'}}>الإطار {index+1}</Text><Text style={{color:C.cyan,fontSize:10,fontWeight:'800'}}>{frame.timestampSeconds.toFixed(2)} ثانية</Text></View>
+   <View style={{width:'100%',aspectRatio:frame.width/frame.height,position:'relative',overflow:'hidden',borderRadius:12,backgroundColor:'#03060B'}}>
+    <Image source={{uri:frame.uri}} resizeMode="stretch" style={{width:'100%',height:'100%'}}/>
+    {result.detections.map((detection,detectionIndex)=><View key={detectionIndex} style={{position:'absolute',left:(detection.x*100)+'%',top:(detection.y*100)+'%',width:(detection.width*100)+'%',height:(detection.height*100)+'%',borderWidth:2,borderColor:detection.label==='sports ball'?C.amber:C.mint,borderRadius:3}}/>)}
+   </View>
+   {result.detections.length===0?<Text style={{color:C.muted,fontSize:11}}>لم تُرصد عناصر أعلى من عتبة الثقة في هذا الإطار.</Text>:result.detections.map((detection,detectionIndex)=><Text key={detectionIndex} style={{color:C.white,fontSize:11}}>{detection.label} · {Math.round(detection.score*100)}% {detection.label==='sports ball'?'· كرة رياضية (رصد عام)':''}</Text>)}
+   <Text style={{color:C.muted,fontSize:9}}>استدلال {result.inferenceMs} ms · SHA-256 {result.sourceFrameSha256.slice(0,16)}…</Text>
+  </View>)}
+  <View style={[panel,{borderColor:'#57452A',backgroundColor:'#211B13'}]}><Text style={{color:C.amber,fontWeight:'900'}}>الحالة التحكيمية / REFEREE DECISION STATUS</Text><Text style={{color:C.white,fontSize:19,fontWeight:'900'}}>غير متاح — النموذج المتخصص لم يُعتمد</Text><Text style={{color:'#D7C8AC',fontSize:11,lineHeight:19}}>حتى مع نجاح رصد اللاعبين والكرة، لا يمكن استنتاج تسلل أو مخالفة أو ركلة جزاء أو صحة هدف. يلزم نموذج زمني متخصص، أدلة هندسية مناسبة، واختبارات مستقلة بمراجعة حكام.</Text><Text style={{color:C.amber,fontSize:10,fontWeight:'900'}}>INSUFFICIENT_EVIDENCE · REFEREE_MODEL_NOT_VALIDATED · NO_DECISION_ISSUED</Text></View></>:null}
+  <View style={{gap:7}}><Text style={{color:C.muted,fontSize:10,textAlign:'center'}}>NOVA REF · TRUTH IN EVERY DETAIL. FAIRNESS IN EVERY DECISION.</Text><Link href="/(tabs)/case" style={{color:C.mint,textAlign:'center',fontWeight:'900'}}>إضافة فيديو جديد ←</Link></View>
+ </ScrollView>;
+}

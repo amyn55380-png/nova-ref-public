@@ -2,7 +2,7 @@ name: NOVA REF Android DEBUG only (not for release installation)
 
 on:
   push:
-    branches: [migration/v5-local-evidence]
+    branches: [migration/v5-local-evidence, feat/nova-ref-professional-workspace]
   workflow_dispatch:
 
 permissions:
@@ -51,6 +51,20 @@ jobs:
 
       - name: Generate clean native Android project
         run: npx expo prebuild --clean --platform android
+
+      - name: Install pinned offline object-detection model
+        shell: bash
+        run: |
+          set -euo pipefail
+          ASSET_DIR="modules/nova-ref-vision/android/src/main/assets"
+          MODEL="$ASSET_DIR/efficientdet_lite0_int8.tflite"
+          mkdir -p "$ASSET_DIR"
+          curl --fail --location --retry 3 --retry-all-errors \
+            "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/int8/1/efficientdet_lite0.tflite" \
+            --output "$MODEL"
+          echo "0720bf247bd76e6594ea28fa9c6f7c5242be774818997dbbeffc4da460c723bb  $MODEL" | sha256sum --check -
+          test "$(wc -c < "$MODEL")" -eq 4602795
+          echo "Pinned model artifact verified: $(sha256sum "$MODEL")"
 
       # Install this QA build beside the existing production app; never overwrite it.
       - name: Give the debug build a separate Android application ID

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'expo-router';
 import { Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
@@ -446,6 +447,16 @@ export default function NewCaseScreen() {
             </TouchableOpacity>
           </View>
         ))}
+      </View>
+
+      <View style={[panel, { borderColor: '#38645E' }]}>
+        <Text style={{ color: C.mint, fontWeight: '900', fontSize: 15 }}>غرفة التحليل المحلية / Local Analysis Room</Text>
+        <Text style={{ color: C.muted, fontSize: 12, lineHeight: 19 }}>
+          بعد حفظ الفيديو محليًا، افتح غرفة التحليل لفحص سلامة الملف والإطارات. كشف الحوادث يحتاج نموذج رؤية موثوقًا لم يُعتمد بعد.
+        </Text>
+        <Link href="/(tabs)/analysis" style={{ color: C.mint, fontWeight: '900', paddingVertical: 8 }}>
+          فتح غرفة التحليل ← / OPEN ANALYSIS ROOM
+        </Link>
       </View>
 
       <View style={panel}>
