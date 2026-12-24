@@ -32,6 +32,20 @@ export type LocalAnalysisRecord = {
   frames: LocalAnalysisFrame[];
   failureCode: string | null;
   limitations: string[];
+  decisionReview?: {
+    incidentType: string;
+    result: {
+      status: string;
+      verdictPermitted: false;
+      humanReviewRequired: true;
+      reasons: readonly string[];
+      missingEvidence: readonly string[];
+      decision: 'NO_AUTOMATED_REFEREE_VERDICT';
+    };
+    reviewedAt: string;
+    userConfirmedMoment: boolean;
+    userConfirmedClearView: boolean;
+  };
 };
 
 function rootDirectory() {
@@ -128,6 +142,22 @@ export async function listLocalAnalyses(): Promise<LocalAnalysisRecord[]> {
     }
   }
   return records.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function updateLocalAnalysisDecisionReview(
+  id: string,
+  review: NonNullable<LocalAnalysisRecord['decisionReview']>,
+): Promise<void> {
+  const file = recordFile(id);
+  if (!file.exists) throw new Error('LOCAL_ANALYSIS_RECORD_NOT_FOUND');
+  const parsed = JSON.parse(await file.text()) as LocalAnalysisRecord;
+  if (parsed.refereeDecisionIssued !== false) throw new Error('REFEREE_VERDICT_RECORD_REJECTED');
+  const updated: LocalAnalysisRecord = { ...parsed, decisionReview: review };
+  await file.write(JSON.stringify(updated, null, 2));
+  const verified = JSON.parse(await file.text()) as LocalAnalysisRecord;
+  if (verified.id !== id || verified.decisionReview?.reviewedAt !== review.reviewedAt || verified.decisionReview.result.verdictPermitted !== false) {
+    throw new Error('LOCAL_DECISION_REVIEW_SAVE_FAILED');
+  }
 }
 
 export async function deleteLocalAnalysis(id: string): Promise<void> {
