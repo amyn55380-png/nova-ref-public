@@ -70,9 +70,9 @@ Pull request: #24 (Draft; do not merge without owner approval).
 - [x] Generic Android object detector integrated in source and CI model packaging.
 - [x] Cloud evidence analysis disabled/fail-closed.
 - [x] One-tap integrity-first local detection pipeline implemented in source.
-- [ ] CI quality/type/privacy tests pass on the latest commit.
-- [ ] Android release APK/AAB build succeeds.
-- [ ] In-place update test passes using the original signing identity, same package ID, unchanged CE/DE app data, and successful launch; never uninstall or clear data.
+- [x] CI quality/type/privacy tests pass on commit `10613385e6947c2b5e5946ee672c59952e1cc012` (run `51622291515`).
+- [x] Android release APK/AAB build succeeds (run `51622291679`; signed production artifact uploaded).
+- [x] In-place update test passes using the original signing identity, same package ID, unchanged CE/DE app data, and successful launch; never uninstall or clear data (run `51622291679`, emulator test).
 - [ ] Physical Android device inference verified, including offline mode and app restart.
 - [ ] Full-video local decode and temporal processing implemented and measured.
 - [ ] Football-specific event models validated against a documented independent benchmark.
@@ -80,6 +80,14 @@ Pull request: #24 (Draft; do not merge without owner approval).
 - [x] Local generic-detection history, provenance, PDF observation export, and report-record deletion implemented in source.
 - [ ] Local history/PDF export and deletion verified on a physical Android device.
 - [ ] Privacy, performance, accessibility, and release audits pass.
+
+## Latest verified CI evidence (2026-12-24)
+
+- Quality workflow `51622291515`: completed successfully. Expo dependency compatibility, Expo Doctor, evidence/citation guardrails, TypeScript, privacy regression tests, and backend Deno type-check all passed.
+- Production Android workflow `51622291679`: completed successfully. Release APK and AAB were built, signatures verified against the original NOVA REF upload certificate, and the in-place upgrade test passed without uninstalling or clearing app data. Android `versionCode=209`; package ID remains `com.novaref.app`.
+- Production artifact `nova-ref-android-production-aab` (artifact ID `17782099739`) was available at verification time; SHA-256 `c5ea5cd5285ff445e0520ff8b46da92b09aac26e6298f06352af8d25945b3607`; expires `2027-01-23T16:24:22Z`.
+- LiteRT Android compatibility probe `51622291535` passed dependency resolution and temporary Expo Android debug APK compilation. It did not modify tracked project files and does not validate production integration, real-device inference, or football accuracy.
+- These CI/emulator results do not replace physical-device testing. Physical Android inference, airplane-mode behavior, app restart, long-video resource behavior, and local PDF/history behavior remain open gates.
 
 ## Model and runtime notes
 
