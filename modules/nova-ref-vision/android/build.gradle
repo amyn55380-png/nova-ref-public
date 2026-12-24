@@ -1,0 +1,17 @@
+apply plugin: 'com.android.library'
+apply plugin: 'expo-module-gradle-plugin'
+
+group = 'expo.modules.novarefvision'
+version = '1.0.0'
+
+android {
+  namespace "com.novaref.vision"
+  defaultConfig {
+    minSdkVersion safeExtGet("minSdkVersion", 24)
+  }
+}
+
+dependencies {
+  // MediaPipe Tasks Vision provides the Android ObjectDetector runtime.
+  implementation "com.google.mediapipe:tasks-vision:0.10.26"
+}
