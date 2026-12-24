@@ -389,6 +389,10 @@ jobs:
         id: upgrade_test
         timeout-minutes: 12
         uses: reactivecircus/android-emulator-runner@v2
+        # GitHub-hosted runners may lack KVM; Android Emulator requires explicit TCG opt-in
+        # when hardware acceleration is disabled. Without this, the emulator exits immediately.
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 34
           target: google_apis
