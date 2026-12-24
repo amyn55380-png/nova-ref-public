@@ -419,7 +419,7 @@ jobs:
           disable-linux-hw-accel: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
           script: |
-            set -euo pipefail
+            set -eu
             NEW_APK="$GITHUB_WORKSPACE/dist/NOVA-REF-2.0.2-release.apk"
             adb wait-for-device
             echo "Installing previous signed NOVA REF release."
@@ -431,7 +431,7 @@ jobs:
             echo "Applying new release with adb install -r; no uninstall or data-clear is performed."
             adb install -r "$NEW_APK"
             PACKAGE_STATE="$(adb shell dumpsys package com.novaref.app)"
-            grep -q "versionCode=$NOVA_REF_VERSION_CODE" <<<"$PACKAGE_STATE"
+            printf '%s\n' "$PACKAGE_STATE" | grep -q "versionCode=$NOVA_REF_VERSION_CODE"
             DATA_DIR_AFTER="$(adb shell dumpsys package com.novaref.app | sed -n 's/.*dataDir=//p' | head -n 1 | tr -d '\r')"
             test "$DATA_DIR_AFTER" = "$DATA_DIR_BEFORE"
             adb shell pm path com.novaref.app
