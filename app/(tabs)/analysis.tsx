@@ -41,7 +41,7 @@ export default function AnalysisRoomScreen(){
   try{
    for(let index=0;index<current.frames.length;index+=1){
     const frame=current.frames[index];
-    const result=await detectLocalFrame(frame.uri,frame.timestampSeconds);
+    const result=await detectLocalFrame(frame.uri,frame.timestampSeconds,frame.timestampBasis,frame.sha256);
     completed.push({frame,result});
     setVisionResults([...completed]);
     setVisionProgress(index+1);
