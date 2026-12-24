@@ -7,7 +7,8 @@ version = '1.0.0'
 android {
   namespace "com.novaref.vision"
   defaultConfig {
-    minSdkVersion safeExtGet("minSdkVersion", 24)
+    // Keep this module compatible with the app's Android minimum SDK.
+    minSdkVersion 24
   }
 }
 
