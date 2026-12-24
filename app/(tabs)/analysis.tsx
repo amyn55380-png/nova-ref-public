@@ -49,6 +49,30 @@ export default function AnalysisRoomScreen(){
   }catch(e){setError(e instanceof Error?e.message:'تعذر تشغيل الرصد البصري المحلي.');}
   finally{setVisionBusy(false);}
  };
+ const runAutomaticLocalPipeline=async()=>{
+  if(!current||visionBusy||audit==='running')return;
+  setAudit('running');setIntegrity(null);setVisionBusy(true);setVisionResults([]);setVisionProgress(0);setError('');
+  try{
+   // Integrity is a hard precondition: never run inference on altered or incomplete evidence.
+   const valid=await verifyLocalEvidence(current.id);
+   setIntegrity(valid);setAudit(valid?'passed':'failed');
+   if(!valid)throw new Error('EVIDENCE_INTEGRITY_FAILED: بصمة الفيديو أو أحد الإطارات لا تطابق السجل المحلي.');
+   const status=await getLocalVisionStatus();setModelStatus(status);
+   if(!status.modelAvailable)throw new Error('LOCAL_MODEL_UNAVAILABLE: نموذج الرصد المحلي غير متاح في هذه النسخة.');
+   if(current.frames.length===0)throw new Error('NO_SAVED_FRAMES: لا توجد إطارات محفوظة قابلة للرصد.');
+   const completed:VisionFrameResult[]=[];
+   for(let index=0;index<current.frames.length;index+=1){
+    const frame=current.frames[index];
+    const result=await detectLocalFrame(frame.uri,frame.timestampSeconds,frame.timestampBasis,frame.sha256);
+    completed.push({frame,result});
+    setVisionResults([...completed]);
+    setVisionProgress(index+1);
+   }
+  }catch(e){
+   setError(e instanceof Error?e.message:'تعذر إكمال مسار التحليل المحلي.');
+   if(integrity!==false&&audit!=='failed')setAudit('failed');
+  }finally{setVisionBusy(false);}
+ };
  const refresh=async()=>{setRefreshing(true);await load();const status=await getLocalVisionStatus();setModelStatus(status);setRefreshing(false);};
  const panel={backgroundColor:C.panel,borderColor:C.line,borderWidth:1,borderRadius:19,padding:16,gap:11} as const;
  const state=audit==='passed'?'passed':audit==='failed'?'failed':'pending';
@@ -66,9 +90,8 @@ export default function AnalysisRoomScreen(){
    <Stage number="03" title="توفر نموذج الرصد العام على الجهاز" subtitle={modelStatus?.modelAvailable?'ملف EfficientDet-Lite0 موجود داخل نسخة Android؛ لم يُثبت بعد أداءه على هاتفك.':'ملف النموذج غير موجود في هذه النسخة أو الوحدة الأصلية غير متاحة.'} state={modelStatus?.modelAvailable?'passed':'blocked'}/>
    <Stage number="04" title="استدلال فعلي على الإطارات المحفوظة" subtitle={visionResults.length?('تم فحص '+visionResults.length+' إطارًا ورصد '+detectedCount+' عنصرًا عامًا.'):'لم يتم تشغيل الاستدلال بعد؛ لن نعرض نتائج افتراضية.'} state={stage04}/>
    <Stage number="05" title="تصنيف الواقعة والتحليل القانوني" subtitle="متوقف: لا يوجد بعد نموذج متخصص مُتحقق منه لقرارات التحكيم." state="blocked"/>
-   <TouchableOpacity disabled={audit==='running'} onPress={()=>void runAudit()} style={{backgroundColor:C.mint,borderRadius:12,padding:14,alignItems:'center',opacity:audit==='running'?0.6:1}}><Text style={{color:'#06151A',fontWeight:'900'}}>{audit==='running'?'جارٍ التحقق محليًا…':'فحص سلامة الأدلة / VERIFY EVIDENCE'}</Text></TouchableOpacity>
-   {audit==='passed'?<Text style={{color:C.mint,fontSize:12,fontWeight:'800'}}>نجح فحص سلامة النسخة المحلية. هذا لا يعني أن الواقعة قد تم تحليلها.</Text>:null}
-   {audit==='failed'?<Text style={{color:C.red,fontSize:12,fontWeight:'800'}}>فشل فحص سلامة الأدلة. لا تستخدم هذا الملف للتحليل.</Text>:null}
+   {audit==='passed'?<Text style={{color:C.mint,fontSize:12,fontWeight:'800'}}>نجح فحص سلامة النسخة المحلية قبل الرصد.</Text>:null}
+   {audit==='failed'?<Text style={{color:C.red,fontSize:12,fontWeight:'800'}}>فشل شرط سلامة الأدلة أو أحد متطلبات التحليل. لا يصدر قرار تحكيمي.</Text>:null}
    {!!error?<Text style={{color:C.amber,fontSize:11,lineHeight:18}}>{error}</Text>:null}
    <Text style={{color:C.muted,fontSize:10,lineHeight:17}}>بصمة المصدر المسجلة: {current.sha256}</Text>
   </View>
@@ -77,9 +100,10 @@ export default function AnalysisRoomScreen(){
    <Text style={{color:C.white,fontSize:18,fontWeight:'900'}}>رصد اللاعبين والكرة</Text>
    <Text style={{color:C.muted,fontSize:11,lineHeight:19}}>النموذج الحالي EfficientDet-Lite0 (COCO) يرصد عناصر عامة مثل person وsports ball. لا يتعرف على المخالفات ولا يقرر التسلل أو صحة الهدف.</Text>
    <Text style={{color:modelStatus?.modelAvailable?C.mint:C.amber,fontSize:11,fontWeight:'900'}}>{modelStatus?.modelAvailable?'MODEL AVAILABLE · ANDROID LOCAL':'MODEL NOT READY · '+(modelStatus?.status??'CHECKING')}</Text>
-   <TouchableOpacity disabled={!modelStatus?.modelAvailable||visionBusy||current.frames.length===0} onPress={()=>void runLocalPerception()} style={{backgroundColor:modelStatus?.modelAvailable?'#1D4C50':'#263348',borderRadius:12,padding:14,alignItems:'center',opacity:visionBusy||!modelStatus?.modelAvailable?0.55:1}}>
-    <Text style={{color:C.white,fontWeight:'900'}}>{visionBusy?('جارٍ الرصد '+visionProgress+'/'+current.frames.length+'…'):'تشغيل الرصد المحلي على الإطارات المحفوظة'}</Text>
+   <TouchableOpacity disabled={!modelStatus?.modelAvailable||visionBusy||audit==='running'||current.frames.length===0} onPress={()=>void runAutomaticLocalPipeline()} style={{backgroundColor:modelStatus?.modelAvailable?'#1D4C50':'#263348',borderRadius:12,padding:14,alignItems:'center',opacity:visionBusy||audit==='running'||!modelStatus?.modelAvailable?0.55:1}}>
+    <Text style={{color:C.white,fontWeight:'900'}}>{visionBusy?('جارٍ الفحص والرصد '+visionProgress+'/'+current.frames.length+'…'):'ابدأ التحليل المحلي التلقائي / RUN LOCAL ANALYSIS'}</Text>
    </TouchableOpacity>
+   <Text style={{color:C.muted,fontSize:10,lineHeight:17}}>بضغطة واحدة: فحص سلامة المصدر والإطارات أولًا، ثم تشغيل النموذج على الإطارات الستة المحفوظة كحد أقصى. لا يشمل ذلك كل إطارات الفيديو ولا يصدر قرارًا تحكيميًا.</Text>
    {visionBusy?<View style={{height:5,backgroundColor:'#263348',borderRadius:5,overflow:'hidden'}}><View style={{height:5,width:(visionProgress/Math.max(current.frames.length,1)*100)+'%',backgroundColor:C.mint}}/></View>:null}
    {visionResults.length>0?<Text style={{color:C.mint,fontSize:11,fontWeight:'800'}}>اكتمل الرصد لهذه العينة: {visionResults.length} إطار · {detectedCount} رصد عام. النتائج مؤقتة لهذه الجلسة وليست حكمًا تحكيميًا محفوظًا.</Text>:null}
   </View>
