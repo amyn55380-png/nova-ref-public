@@ -63,7 +63,7 @@ assert.ok(report.includes('listLocalAnalyses'));
 assert.ok(report.includes('sourceVideoSha256'));
 assert.ok(report.includes('Frame observations'));
 assert.ok(report.includes('REFEREE_MODEL_NOT_VALIDATED'));
-assert.ok(!/(from\\s+['\"]@\\/lib\\/supabase|supabase\\.(from|functions)|functions\\.invoke)/i.test(report));
+assert.ok(!/(from\s+['"]@\/lib\/supabase|supabase\.(from|functions)|functions\.invoke)/i.test(report));
 assert.ok(caseDetails.includes('geometry_integrity'));
 
 const tabs = fs.readFileSync('app/(tabs)/_layout.tsx', 'utf8');
