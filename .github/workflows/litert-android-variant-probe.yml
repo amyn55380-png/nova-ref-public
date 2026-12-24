@@ -41,8 +41,11 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;27.1.12297006"
 
-      - name: Install locked project dependencies
-        run: npm ci
+      - name: Install project dependencies and reconcile the stale lockfile
+        run: npm install --no-audit --no-fund
+
+      - name: Verify Expo image packages are installed
+        run: npm ls expo-image expo-image-manipulator --depth=0
 
       - name: Generate actual Expo SDK 58 Android project
         run: npx expo prebuild --clean --platform android
