@@ -8,6 +8,7 @@ const caseDetails = fs.readFileSync('app/case/[id].tsx', 'utf8');
 const cloudFunction = fs.readFileSync('supabase/functions/analyze-case/index.ts', 'utf8');
 const privacyMigration = fs.readFileSync('supabase/migrations/20261224000100_nova_ref_local_only_privacy_lock.sql', 'utf8');
 const report = fs.readFileSync('app/(tabs)/report.tsx', 'utf8');
+const truthRoom = fs.readFileSync('app/(tabs)/truth-room.tsx', 'utf8');
 
 // Intake must keep all selected media on-device.
 assert.ok(!intake.includes("from '@/lib/supabase'"), 'Video intake must not import Supabase.');
@@ -65,6 +66,9 @@ assert.ok(report.includes('Frame observations'));
 assert.ok(report.includes('REFEREE_MODEL_NOT_VALIDATED'));
 assert.ok(!/(from\s+['"]@\/lib\/supabase|supabase\.(from|functions)|functions\.invoke)/i.test(report));
 assert.ok(caseDetails.includes('geometry_integrity'));
+assert.ok(truthRoom.includes('listLocalEvidence'));
+assert.ok(truthRoom.includes('listLocalAnalyses'));
+assert.ok(!/(from\\s+['\"]@\\/lib\\/supabase|supabase\\.(from|functions)|functions\\.invoke)/i.test(truthRoom));
 
 const tabs = fs.readFileSync('app/(tabs)/_layout.tsx', 'utf8');
 assert.ok(tabs.includes('name="analysis"'));
