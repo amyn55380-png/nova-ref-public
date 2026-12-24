@@ -3,7 +3,9 @@ name: NOVA REF Android Production AAB
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    # Run the protected production build on main and on the active hardening branch.
+    # This allows the signed in-place upgrade gate to validate fixes before merge.
+    branches: [main, feat/nova-ref-professional-workspace]
 
 permissions:
   contents: write
