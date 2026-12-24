@@ -26,7 +26,7 @@ jobs:
         with:
           gradle-version: "8.14.3"
 
-      - name: Resolve pinned LiteRT 2.5.0 artifacts from Maven Central
+      - name: Resolve pinned LiteRT 2.5.0 artifacts from Google Maven
         shell: bash
         run: |
           set -euo pipefail
@@ -53,13 +53,17 @@ jobs:
 
           tasks.register("verifyLiteRTArtifacts") {
               doLast {
-                  [litertCpu, litertGpu].each { configuration ->
+                  ["litertCpu", "litertGpu"].each { configurationName ->
+                      def configuration = configurations.getByName(configurationName)
                       def resolved = configuration.resolvedConfiguration
                       if (resolved.hasError()) {
-                          throw new GradleException("Resolution failed for ${configuration.name}")
+                          throw new GradleException("Resolution failed for ${configurationName}")
+                      }
+                      if (resolved.resolvedArtifacts.isEmpty()) {
+                          throw new GradleException("No artifacts resolved for ${configurationName}")
                       }
                       resolved.resolvedArtifacts.each { artifact ->
-                          println("RESOLVED ${configuration.name}: ${artifact.moduleVersion.id} -> ${artifact.file.name}")
+                          println("RESOLVED ${configurationName}: ${artifact.moduleVersion.id} -> ${artifact.file.name} (${artifact.file.length()} bytes)")
                       }
                   }
               }
