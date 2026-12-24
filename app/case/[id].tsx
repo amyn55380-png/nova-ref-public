@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {ActivityIndicator,ScrollView,Text,TouchableOpacity,View} from 'react-native';
+import {ActivityIndicator,Linking,ScrollView,Text,TouchableOpacity,View} from 'react-native';
 import {useLocalSearchParams,Stack} from 'expo-router';
 import {supabase} from '@/lib/supabase';
 type Row={id:string;title:string;competition:string|null;season:string|null;match_date:string|null;minute:number|null;match_context:string|null;incident_description:string;status:string;created_at:string;ai_processing_consent_at:string|null;ai_processing_consent_version:string|null};
