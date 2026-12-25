@@ -35,10 +35,16 @@ echo "Existing app data inodes before update (CE DE): $DATA_INODES_BEFORE"
 
 # Create a real app-owned sentinel in CE storage. Directory inode equality
 # alone does not prove that app-private file contents survived an update.
-PACKAGE_STATE="$(adb shell dumpsys package "$PACKAGE" | tr -d '\r')"
-APP_UID="$(printf '%s\n' "$PACKAGE_STATE" | sed -nE 's/.*userId=([0-9]+).*/\1/p' | head -n 1)"
+# Query Package Manager's stable UID listing instead of parsing the
+# human-oriented dumpsys package output, whose userId field varies by Android
+# release and package state.
+APP_UID="$(adb shell pm list packages -U "$PACKAGE" | tr -d '\r' | sed -nE "s/^package:$PACKAGE uid:([0-9]+)$/\\1/p" | head -n 1)"
 if ! [[ "$APP_UID" =~ ^[0-9]+$ ]]; then
   echo "ERROR: Could not determine installed app UID for the CE sentinel." >&2
+  echo "Package Manager UID listing:" >&2
+  adb shell pm list packages -U "$PACKAGE" >&2 || true
+  echo "Matching dumpsys package identity fields:" >&2
+  adb shell dumpsys package "$PACKAGE" | grep -E 'userId=|appId=|sharedUser' | head -n 20 >&2 || true
   exit 1
 fi
 SENTINEL="/data/user/0/$PACKAGE/files/.nova-ref-in-place-upgrade-check"
