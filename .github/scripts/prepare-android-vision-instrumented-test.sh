@@ -17,11 +17,11 @@ text = path.read_text()
 runner = 'testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"'
 
 if runner not in text:
-    matches = list(re.finditer(r"defaultConfig\\s*\\{", text))
+    matches = list(re.finditer(r"defaultConfig\s*\{", text))
     if len(matches) != 1:
         raise SystemExit(f"Expected exactly one app defaultConfig block; found {len(matches)}")
     match = matches[0]
-    text = text[:match.end()] + "\\n        " + runner + text[match.end():]
+    text = text[:match.end()] + "\n        " + runner + text[match.end():]
 
 dependencies = [
     'androidTestImplementation "androidx.test:runner:1.6.2"',
@@ -31,11 +31,11 @@ dependencies = [
 ]
 for dependency in dependencies:
     if dependency not in text:
-        blocks = list(re.finditer(r"(?m)^dependencies\\s*\\{", text))
+        blocks = list(re.finditer(r"(?m)^dependencies\s*\{", text))
         if len(blocks) != 1:
             raise SystemExit(f"Expected exactly one app dependencies block; found {len(blocks)}")
         match = blocks[0]
-        text = text[:match.end()] + "\\n    " + dependency + text[match.end():]
+        text = text[:match.end()] + "\n    " + dependency + text[match.end():]
 
 path.write_text(text)
 PY
