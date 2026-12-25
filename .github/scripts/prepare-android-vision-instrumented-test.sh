@@ -28,6 +28,7 @@ dependencies = [
     'androidTestImplementation "androidx.test:rules:1.6.1"',
     'androidTestImplementation "androidx.test.ext:junit:1.2.1"',
     'androidTestImplementation "androidx.test:core:1.6.1"',
+    'androidTestImplementation "com.google.mediapipe:tasks-vision:0.10.26"',
 ]
 for dependency in dependencies:
     if dependency not in text:
@@ -45,5 +46,6 @@ cp "$TEST_SOURCE" "$TEST_DEST"
 
 grep -Fq 'androidx.test.runner.AndroidJUnitRunner' "$APP_GRADLE"
 grep -Fq 'androidx.test.ext:junit:1.2.1' "$APP_GRADLE"
+grep -Fq 'androidTestImplementation "com.google.mediapipe:tasks-vision:0.10.26"' "$APP_GRADLE"
 test -s "$TEST_DEST"
 echo "Prepared Android instrumented smoke test; it uses only an in-memory synthetic bitmap."
