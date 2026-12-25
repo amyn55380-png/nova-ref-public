@@ -264,19 +264,64 @@ export function deleteLocalEvidence(id: string) {
 }
 
 export async function verifyLocalEvidence(id: string): Promise<boolean> {
-  const folder = caseDirectory(id);
-  const manifestFile = new File(folder, MANIFEST_NAME);
-  if (!folder.exists || !manifestFile.exists) return false;
-  const manifest = JSON.parse(await manifestFile.text()) as EvidenceManifest | LegacyEvidenceManifest;
-  const video = new File(folder, manifest.source.storedFileName);
-  if (!video.exists || (await video.digest('SHA-256')) !== manifest.source.sha256) return false;
+  let folder: Directory;
+  try {
+    folder = caseDirectory(id);
+    const manifestFile = new File(folder, MANIFEST_NAME);
+    if (!folder.exists || !manifestFile.exists) return false;
 
-  if (manifest.schemaVersion === SCHEMA_VERSION) {
-    const framesDirectory = new Directory(folder, 'frames');
-    for (const frame of manifest.frameSample.frames) {
-      const image = new File(framesDirectory, frame.imageFileName);
-      if (!image.exists || (await image.digest('SHA-256')) !== frame.sha256) return false;
+    const parsed: unknown = JSON.parse(await manifestFile.text());
+    if (!parsed || typeof parsed !== 'object') return false;
+    const manifest = parsed as EvidenceManifest | LegacyEvidenceManifest;
+    if (
+      ![1, SCHEMA_VERSION].includes(manifest.schemaVersion) ||
+      manifest.id !== id ||
+      typeof manifest.source?.storedFileName !== 'string' ||
+      !/^[a-zA-Z0-9_-]+\.[a-zA-Z0-9]{1,8}$/.test(manifest.source.storedFileName) ||
+      typeof manifest.source.sha256 !== 'string' ||
+      !/^[a-fA-F0-9]{64}$/.test(manifest.source.sha256)
+    ) return false;
+
+    const video = new File(folder, manifest.source.storedFileName);
+    if (!video.exists || (await video.digest('SHA-256')) !== manifest.source.sha256) return false;
+
+    if (manifest.schemaVersion === SCHEMA_VERSION) {
+      const sample = manifest.frameSample;
+      if (
+        !sample ||
+        sample.imageFilesPersisted !== true ||
+        !Array.isArray(sample.frames) ||
+        !Number.isInteger(sample.count) ||
+        sample.count <= 0 ||
+        sample.count !== sample.frames.length
+      ) return false;
+
+      const framesDirectory = new Directory(folder, 'frames');
+      for (let index = 0; index < sample.frames.length; index += 1) {
+        const frame = sample.frames[index];
+        if (
+          !frame ||
+          frame.index !== index + 1 ||
+          typeof frame.imageFileName !== 'string' ||
+          !/^frame-\d{2,}\.png$/.test(frame.imageFileName) ||
+          !Number.isFinite(frame.timestampSeconds) ||
+          frame.timestampSeconds < 0 ||
+          !['actual', 'requested'].includes(frame.timestampBasis) ||
+          typeof frame.sha256 !== 'string' ||
+          !/^[a-fA-F0-9]{64}$/.test(frame.sha256) ||
+          !Number.isInteger(frame.width) ||
+          frame.width <= 0 ||
+          !Number.isInteger(frame.height) ||
+          frame.height <= 0
+        ) return false;
+
+        const image = new File(framesDirectory, frame.imageFileName);
+        if (!image.exists || (await image.digest('SHA-256')) !== frame.sha256) return false;
+      }
     }
+    return true;
+  } catch {
+    // Corrupt manifests, invalid paths, and inaccessible files are never trusted.
+    return false;
   }
-  return true;
 }
