@@ -77,5 +77,5 @@ assert.ok(truthRoom.includes('listLocalAnalyses'));
 assert.ok(!/(from\s+['"]@\/lib\/supabase|supabase\.(from|functions)|functions\.invoke)/i.test(truthRoom));
 
 const tabs = fs.readFileSync('app/(tabs)/_layout.tsx', 'utf8');
-assert.ok(tabs.includes('name="analysis"'));
+assert.ok(tabs.includes("{ name: 'analysis'") || tabs.includes('name="analysis"'), 'Analysis tab must be registered in the tab route list.');
 console.log('NOVA REF local-only analysis and privacy guardrails: PASS');
