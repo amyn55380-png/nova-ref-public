@@ -46,7 +46,7 @@ test("MIT FootAndBall candidate is research-only until weights and Android gates
   assert.equal(candidate.weightsSha256, null);
   assert.deepEqual(candidate.declaredClasses, ["Ball", "Player"]);
   assert.equal(candidate.trainingDataRights, "NOT_VERIFIED");
-  assert.equal(candidate.androidRuntime, null);
+  assert.equal(candidate.androidRuntime, "ONNX_RUNTIME_ANDROID_POC_ONLY");
   assert.equal(candidate.approval, "NOT_APPROVED");
   assert.equal(candidate.status, "RESEARCH_CANDIDATE_ONLY");
   assert.ok(candidate.blockers.some((item) => item.includes("checkpoint")));
