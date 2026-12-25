@@ -3,10 +3,13 @@ set -euo pipefail
 
 APP_GRADLE="android/app/build.gradle"
 TEST_SOURCE="tests/android/LocalVisionRuntimeSmokeTest.kt"
+RUNNER_SOURCE="tests/android/NovaRefVisionSmokeTestRunner.kt"
 TEST_DEST="android/app/src/androidTest/java/com/novaref/vision/LocalVisionRuntimeSmokeTest.kt"
+RUNNER_DEST="android/app/src/androidTest/java/com/novaref/vision/NovaRefVisionSmokeTestRunner.kt"
 
 test -s "$APP_GRADLE"
 test -s "$TEST_SOURCE"
+test -s "$RUNNER_SOURCE"
 
 python3 <<'PY'
 from pathlib import Path
@@ -14,7 +17,7 @@ import re
 
 path = Path("android/app/build.gradle")
 text = path.read_text()
-runner = 'testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"'
+runner = 'testInstrumentationRunner "com.novaref.vision.NovaRefVisionSmokeTestRunner"'
 
 if runner not in text:
     matches = list(re.finditer(r"defaultConfig\s*\{", text))
@@ -43,9 +46,11 @@ PY
 
 mkdir -p "$(dirname "$TEST_DEST")"
 cp "$TEST_SOURCE" "$TEST_DEST"
+cp "$RUNNER_SOURCE" "$RUNNER_DEST"
 
-grep -Fq 'androidx.test.runner.AndroidJUnitRunner' "$APP_GRADLE"
+grep -Fq 'com.novaref.vision.NovaRefVisionSmokeTestRunner' "$APP_GRADLE"
 grep -Fq 'androidx.test.ext:junit:1.2.1' "$APP_GRADLE"
 grep -Fq 'androidTestImplementation "com.google.mediapipe:tasks-vision:0.10.26"' "$APP_GRADLE"
 test -s "$TEST_DEST"
+test -s "$RUNNER_DEST"
 echo "Prepared Android instrumented smoke test; it uses only an in-memory synthetic bitmap."
