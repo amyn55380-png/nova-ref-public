@@ -4,6 +4,7 @@ import {useFocusEffect,Link} from 'expo-router';
 import {listLocalEvidence,verifyLocalEvidence,type SavedEvidenceFrame,type SavedEvidenceSummary} from '../../src/evidence/localEvidenceStore';
 import {detectLocalFrame,getLocalVisionStatus,type LocalFrameDetectionResult,type LocalVisionStatus} from '../../src/vision/localObjectDetection';
 import {saveLocalAnalysis} from '../../src/evidence/localAnalysisStore';
+import {buildTemporalTracklets} from '../../src/vision/temporalDetectionTracker.mjs';
 import {evaluateDecisionReadiness, type IncidentType} from '../../src/referee/decisionEvidenceGate.mjs';
 
 const C={bg:'#070B14',surface:'#0D1625',panel:'#111E30',line:'#263B56',mint:'#75E2CF',cyan:'#6ABCEB',white:'#F3F7FC',muted:'#9EADC2',amber:'#F0C77A',red:'#F08E8E'};
@@ -42,6 +43,7 @@ export default function AnalysisRoomScreen(){
  const [visionBusy,setVisionBusy]=useState(false);
  const [visionProgress,setVisionProgress]=useState(0);
  const [savedAnalysisId,setSavedAnalysisId]=useState<string|null>(null);
+ const [temporalTrackCount,setTemporalTrackCount]=useState(0);
  const [incidentType,setIncidentType]=useState<IncidentType>('OFFSIDE');
  const load=useCallback(async()=>{try{const found=await listLocalEvidence();setItems(found);setSelected(current=>current&&found.some(x=>x.id===current)?current:found[0]?.id??null);setError('');}catch(e){setError(e instanceof Error?e.message:'تعذر قراءة أرشيف الأدلة المحلي.');}finally{setLoading(false);}},[]);
  useEffect(()=>{void load();void getLocalVisionStatus().then(setModelStatus);},[load]);
@@ -62,7 +64,7 @@ export default function AnalysisRoomScreen(){
   ...(incidentType==='OFFSIDE'?{offside:{cameraCalibrationVerified:false,pitchPlaneMappingVerified:false,ballContactMomentVerified:false,secondLastOpponentContextVerified:false,relevantBodyPartsVisible:false,measurementUncertaintyWithinTolerance:false}}:{}),
  }):null;
  const readinessLabel=!readiness?'بانتظار فحص سلامة الأدلة':readiness.status==='EVIDENCE_INTEGRITY_FAILED'?'فشل سلامة الأدلة':readiness?.status==='OFFSIDE_GEOMETRY_NOT_VERIFIABLE'?'هندسة التسلل غير قابلة للتحقق':readiness?.status==='REFEREE_MODEL_NOT_VALIDATED'?'النموذج التحكيمي غير معتمد':readiness?.status==='REVIEW_READY'?'الأدلة جاهزة لمراجعة بشرية فقط':'الأدلة غير كافية';
- const chooseEvidence=(id:string)=>{setSelected(id);setAudit('idle');setIntegrity(null);setVisionResults([]);setVisionProgress(0);setSavedAnalysisId(null);setError('');};
+ const chooseEvidence=(id:string)=>{setSelected(id);setAudit('idle');setIntegrity(null);setVisionResults([]);setVisionProgress(0);setSavedAnalysisId(null);setTemporalTrackCount(0);setError('');};
  const runAutomaticLocalPipeline=async()=>{
   if(!current||visionBusy||audit==='running')return;
   setAudit('running');setIntegrity(null);setVisionBusy(true);setVisionResults([]);setVisionProgress(0);setSavedAnalysisId(null);setError('');
@@ -82,8 +84,11 @@ export default function AnalysisRoomScreen(){
     setVisionResults([...completed]);
     setVisionProgress(index+1);
    }
+   const temporalTracking=buildTemporalTracklets(completed.map(({frame,result},index)=>({index:index+1,timestampSeconds:frame.timestampSeconds,timestampBasis:frame.timestampBasis,detections:result.detections})));
+   setTemporalTrackCount(temporalTracking.tracks.length);
    const saved=await saveLocalAnalysis({
     evidenceId:current.id,
+    temporalTracking,
     sourceVideoSha256:current.sha256,
     frames:completed.map(({frame,result})=>({imageFileName:frame.imageFileName,timestampSeconds:frame.timestampSeconds,timestampBasis:frame.timestampBasis,sha256:frame.sha256,result})),
    });
@@ -149,7 +154,7 @@ export default function AnalysisRoomScreen(){
    </TouchableOpacity>
    <Text style={{color:C.muted,fontSize:10,lineHeight:17}}>بضغطة واحدة: فحص سلامة المصدر والإطارات أولًا، ثم تشغيل النموذج على الإطارات الستة المحفوظة كحد أقصى. لا يشمل ذلك كل إطارات الفيديو ولا يصدر قرارًا تحكيميًا.</Text>
    {visionBusy?<View style={{height:5,backgroundColor:'#263348',borderRadius:5,overflow:'hidden'}}><View style={{height:5,width:(visionProgress/Math.max(current.frames.length,1)*100)+'%',backgroundColor:C.mint}}/></View>:null}
-   {visionResults.length>0?<Text style={{color:C.mint,fontSize:11,fontWeight:'800'}}>اكتمل الرصد لهذه العينة: {visionResults.length} إطار · {detectedCount} رصد عام. {savedAnalysisId?'حُفظ سجل الرصد محليًا على الجهاز.':'جارٍ حفظ سجل الرصد المحلي أو تعذر حفظه؛ راجع رسالة الحالة أعلاه.'} لا يوجد حكم تحكيمي.</Text>:null}
+   {visionResults.length>0?<Text style={{color:C.mint,fontSize:11,fontWeight:'800'}}>اكتمل الرصد لهذه العينة: {visionResults.length} إطار · {detectedCount} رصد عام. {savedAnalysisId?'حُفظ سجل الرصد محليًا على الجهاز.':'جارٍ حفظ سجل الرصد المحلي أو تعذر حفظه؛ راجع رسالة الحالة أعلاه.'} تكوّنت {temporalTrackCount} مسارات رصد مؤقتة بين العينة، وليست هويات لاعبين. لا يوجد حكم تحكيمي.</Text>:null}
    {savedAnalysisId?<Link href="/(tabs)/report" style={{color:C.mint,fontWeight:'900'}}>فتح سجل التحليلات والتقارير المحلية ←</Link>:null}
   </View>
   {visionResults.map(({frame,result},index)=><View key={frame.imageFileName} style={panel}>
