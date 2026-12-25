@@ -4,9 +4,9 @@ concurrency:
   cancel-in-progress: true
 on:
   push:
-    branches: [main, nova-ref-v2-bootstrap, nova-ref-v4-free-first]
+    branches: [main, nova-ref-v2-bootstrap, nova-ref-v4-free-first, feat/nova-ref-professional-workspace, feat/nova-ref-guided-incident-review, feat/nova-ref-zero-friction-local-intake]
+  # Run the full quality gate for every PR target branch.
   pull_request:
-    branches: [main]
   workflow_dispatch:
 jobs:
   quality:
@@ -26,6 +26,8 @@ jobs:
         run: npm run verify:analysis-flow
       - name: TypeScript check
         run: npm run typecheck
+      - name: Evidence privacy regression tests
+        run: npm run test:privacy
 
   backend:
     runs-on: ubuntu-latest
