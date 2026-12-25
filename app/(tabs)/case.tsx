@@ -43,6 +43,7 @@ export default function NewCaseScreen() {
   const [frameStatus, setFrameStatus] = useState<'idle' | 'extracting' | 'ready' | 'partial' | 'error'>('idle');
   const [frameError, setFrameError] = useState('');
   const [frameProgress, setFrameProgress] = useState({ completed: 0, total: 0 });
+  const [extractionAttempt, setExtractionAttempt] = useState(0);
   const [savedCases, setSavedCases] = useState<SavedEvidenceSummary[]>([]);
   const [saveBusy, setSaveBusy] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
@@ -137,7 +138,7 @@ export default function NewCaseScreen() {
       active = false;
       sourceSubscription.remove();
     };
-  }, [asset?.uri, asset?.fileName, player]);
+  }, [asset?.uri, asset?.fileName, player, extractionAttempt]);
 
   const chooseVideo = async () => {
     if (pickerBusy) return;
@@ -177,6 +178,15 @@ export default function NewCaseScreen() {
       setPickerBusy(false);
     }
   };
+
+  const retryFrameExtraction = useCallback(() => {
+    if (!asset?.uri || frameStatus === 'extracting') return;
+    setFrames([]);
+    setFrameError('');
+    setFrameProgress({ completed: 0, total: 0 });
+    setAutoSaveAttemptedUri(null);
+    setExtractionAttempt((attempt) => attempt + 1);
+  }, [asset?.uri, frameStatus]);
 
   const saveCurrentEvidence = useCallback(async () => {
     if (!asset?.uri || saveBusy || frameStatus === 'extracting') return;
@@ -410,9 +420,19 @@ export default function NewCaseScreen() {
             </View>
           ) : null}
           {frameStatus === 'partial' || frameStatus === 'error' ? (
-            <Text style={{ color: C.amber, fontSize: 12, lineHeight: 19 }}>
-              {frameError || 'تعذر استخراج الإطارات.'}
-            </Text>
+            <>
+              <Text style={{ color: C.amber, fontSize: 12, lineHeight: 19 }}>
+                {frameError || 'تعذر استخراج الإطارات.'}
+              </Text>
+              <TouchableOpacity
+                onPress={retryFrameExtraction}
+                disabled={frameStatus === 'extracting'}
+                style={{ borderColor: C.amber, borderWidth: 1, padding: 12, borderRadius: 10, alignItems: 'center' }}
+              >
+                <Text style={{ color: C.amber, fontWeight: '900' }}>إعادة محاولة استخراج الإطارات محليًا / Retry extraction</Text>
+              </TouchableOpacity>
+              <Text style={{ color: C.muted, fontSize: 10, lineHeight: 16 }}>تعيد المحاولة استخراج العينة كاملة من البداية؛ لا ترفع الفيديو ولا تستكمل من خادم خارجي.</Text>
+            </>
           ) : null}
         </View>
       ) : null}
