@@ -96,7 +96,7 @@ export async function saveLocalAnalysis(input: {
     ...(input.temporalTracking ? { temporalTracking: input.temporalTracking } : {}),
     failureCode: null,
     limitations: [
-      'Only the locally saved sample frames were processed; this is not exhaustive full-video analysis.',
+      'A bounded, evenly-spaced sample of up to 48 frames across the clip was processed; this is not exhaustive frame-by-frame decoding and may miss brief events between samples.',
       'The model is a generic COCO object detector, not a football-specific tracking or referee-decision model.',
       'No foul, handball, penalty, goal, DOGSO, ball-out, or offside verdict is produced.',
       'Offside geometry is not calibrated or verified in this build.',
