@@ -1,6 +1,7 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import type { LocalFrameDetectionResult } from '../vision/localObjectDetection';
 import type { FramePerformanceSummary, TemporalTracklets } from '../vision/temporalDetectionTracker.mjs';
+import { validateAnalysisProvenance } from './analysisRecordValidation.mjs';
 
 const ROOT_NAME = 'nova-ref-analysis';
 const SCHEMA_VERSION = 1 as const;
@@ -64,9 +65,8 @@ export async function saveLocalAnalysis(input: {
   }>;
 }): Promise<LocalAnalysisRecord> {
   validateEvidenceId(input.evidenceId);
-  if (!input.sourceVideoSha256 || input.frames.length === 0) {
-    throw new Error('ANALYSIS_RECORD_MISSING_PROVENANCE');
-  }
+  const provenance = validateAnalysisProvenance(input);
+  if (!provenance.valid) throw new Error(provenance.error ?? 'ANALYSIS_RECORD_PROVENANCE_INVALID');
   const root = rootDirectory();
   root.create({ idempotent: true, intermediates: true });
   const id = `analysis-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.json`;
