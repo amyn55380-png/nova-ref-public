@@ -39,10 +39,12 @@ export default function NewCaseScreen() {
   const [asset, setAsset] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [pickerBusy, setPickerBusy] = useState(false);
   const [playerError, setPlayerError] = useState('');
+  const [playerDurationSeconds, setPlayerDurationSeconds] = useState<number | null>(null);
   const [frames, setFrames] = useState<VideoThumbnail[]>([]);
-  const [frameStatus, setFrameStatus] = useState<'idle' | 'extracting' | 'ready' | 'error'>('idle');
+  const [frameStatus, setFrameStatus] = useState<'idle' | 'extracting' | 'ready' | 'partial' | 'error'>('idle');
   const [frameError, setFrameError] = useState('');
   const [frameProgress, setFrameProgress] = useState({ completed: 0, total: 0 });
+  const [extractionAttempt, setExtractionAttempt] = useState(0);
   const [savedCases, setSavedCases] = useState<SavedEvidenceSummary[]>([]);
   const [saveBusy, setSaveBusy] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
@@ -66,6 +68,7 @@ export default function NewCaseScreen() {
     setFrames([]);
     setFrameProgress({ completed: 0, total: 0 });
     setFrameError('');
+    setPlayerDurationSeconds(null);
     setFrameStatus(asset?.uri ? 'extracting' : 'idle');
 
     if (!asset?.uri) {
@@ -81,6 +84,7 @@ export default function NewCaseScreen() {
         setFrameError('تعذر قراءة مدة الفيديو؛ لم يتم استخراج إطارات.');
         return;
       }
+      setPlayerDurationSeconds(duration);
 
       // Bounded, evenly-spaced temporal coverage across the complete clip.
       // This is still sampling, not exhaustive frame-by-frame decoding.
@@ -105,13 +109,13 @@ export default function NewCaseScreen() {
           if (!active) return;
           collected.push(...generated);
           setFrames([...collected]);
-          setFrameProgress({ completed: Math.min(offset + generated.length, sampleCount), total: sampleCount });
+          setFrameProgress({ completed: collected.length, total: sampleCount });
         }
         if (!active) return;
-        setFrameStatus(collected.length ? 'ready' : 'error');
+        setFrameStatus(!collected.length ? 'error' : collected.length < sampleCount ? 'partial' : 'ready');
         if (!collected.length) setFrameError('لم يُرجع الجهاز أي إطارات لهذا الفيديو.');
         else if (collected.length < sampleCount) {
-          setFrameError(`اكتمل استخراج جزئي: ${collected.length} من ${sampleCount} إطارًا. لن نعتبر العينة كاملة.`);
+          setFrameError(`اكتمل استخراج جزئي: ${collected.length} من ${sampleCount} إطارًا. لن نعتبر العينة كاملة ولن نبدأ التحليل.`);
         }
       } catch (error) {
         if (!active) return;
@@ -137,7 +141,7 @@ export default function NewCaseScreen() {
       active = false;
       sourceSubscription.remove();
     };
-  }, [asset?.uri, asset?.fileName, player]);
+  }, [asset?.uri, asset?.fileName, player, extractionAttempt]);
 
   const chooseVideo = async () => {
     if (pickerBusy) return;
@@ -178,13 +182,28 @@ export default function NewCaseScreen() {
     }
   };
 
+  const retryFrameExtraction = useCallback(() => {
+    if (!asset?.uri || frameStatus === 'extracting') return;
+    setFrames([]);
+    setFrameError('');
+    setFrameProgress({ completed: 0, total: 0 });
+    setAutoSaveAttemptedUri(null);
+    setExtractionAttempt((attempt) => attempt + 1);
+  }, [asset?.uri, frameStatus]);
+
   const saveCurrentEvidence = useCallback(async () => {
-    if (!asset?.uri || saveBusy || frameStatus === 'extracting') return;
+    if (!asset?.uri || saveBusy || frameStatus !== 'ready') return;
     setSaveBusy(true);
     setSaveMessage('');
     try {
-      if (frameError || frameProgress.completed !== frameProgress.total) {
-        throw new Error('FRAME_SAMPLE_INCOMPLETE: لا يمكن حفظ عينة إطارات غير مكتملة. أعد اختيار الفيديو أو حاول مرة أخرى.');
+      if (
+        frameStatus !== 'ready' ||
+        frameProgress.total <= 0 ||
+        frameProgress.completed !== frameProgress.total ||
+        frames.length !== frameProgress.total ||
+        frameError
+      ) {
+        throw new Error('FRAME_SAMPLE_INCOMPLETE: لا يمكن حفظ عينة إطارات غير مكتملة أو غير متحققة. أعد المحاولة محليًا حتى تكتمل العينة.');
       }
       const frameRecords = frames.map((frame) => ({
         timestampSeconds: typeof frame.actualTime === 'number' ? frame.actualTime : frame.requestedTime,
@@ -195,7 +214,7 @@ export default function NewCaseScreen() {
         sourceUri: asset.uri,
         originalFileName: asset.fileName,
         mimeType: asset.mimeType,
-        durationMs: asset.duration,
+        durationMs: playerDurationSeconds !== null ? playerDurationSeconds * 1000 : asset.duration,
         sizeBytes: asset.fileSize,
         width: asset.width,
         height: asset.height,
@@ -208,7 +227,7 @@ export default function NewCaseScreen() {
     } finally {
       setSaveBusy(false);
     }
-  }, [asset, saveBusy, frameStatus, frames, frameError, frameProgress, refreshSavedCases]);
+  }, [asset, saveBusy, frameStatus, frames, frameError, frameProgress, playerDurationSeconds, refreshSavedCases]);
 
   // Save evidence automatically after the device has generated its local frame sample.
   // This removes the extra save-button step while keeping the original video on the phone.
@@ -337,6 +356,9 @@ export default function NewCaseScreen() {
                 </View>
               ))}
             </View>
+            {playerDurationSeconds !== null ? (
+              <Text style={{ color: C.muted, fontSize: 11 }}>مدة مشغل الفيديو المقروءة محليًا: {formatDuration(playerDurationSeconds * 1000)} · مدة مكتبة الهاتف: {formatDuration(asset.duration)}</Text>
+            ) : null}
             {!!playerError && (
               <Text style={{ color: C.amber, fontSize: 12, lineHeight: 19 }}>
                 تعذر تشغيل المعاينة: {playerError}
@@ -344,7 +366,7 @@ export default function NewCaseScreen() {
             )}
             <TouchableOpacity
               onPress={saveCurrentEvidence}
-              disabled={saveBusy || frameStatus === 'extracting'}
+              disabled={saveBusy || frameStatus !== 'ready' || frameProgress.total <= 0 || frames.length !== frameProgress.total}
               style={{
                 backgroundColor: '#15302F',
                 borderColor: C.mint,
@@ -352,7 +374,7 @@ export default function NewCaseScreen() {
                 padding: 14,
                 borderRadius: 11,
                 alignItems: 'center',
-                opacity: saveBusy || frameStatus === 'extracting' ? 0.55 : 1,
+                opacity: saveBusy || frameStatus !== 'ready' || frameProgress.total <= 0 || frames.length !== frameProgress.total ? 0.55 : 1,
               }}
             >
               <Text style={{ color: C.mint, fontWeight: '900' }}>
@@ -381,12 +403,15 @@ export default function NewCaseScreen() {
         <View style={panel}>
           <Text style={{ color: C.white, fontWeight: '900' }}>إطارات الدليل / Evidence frames</Text>
           <Text style={{ color: C.muted, fontSize: 12, lineHeight: 19 }}>
-            يستخرج الجهاز حتى ست صور معاينة من أوقات موزعة على مدة الفيديو. هذه عينة أولية وليست مسحًا لكل إطار ولا تحدد لحظة المخالفة.
+            يستخرج الجهاز حتى 48 إطار معاينة على دفعات من 6 إطارات موزعة على مدة الفيديو. في المقاطع الأطول من 96 ثانية تصبح الفواصل أوسع بسبب الحد الأقصى. هذه عينة أولية وليست مسحًا لكل إطار ولا تحدد لحظة المخالفة.
           </Text>
           {frameStatus === 'extracting' ? (
-            <Text style={{ color: C.amber, fontSize: 12 }}>جارٍ استخراج الإطارات محليًا… / Extracting locally…</Text>
+            <Text style={{ color: C.amber, fontSize: 12 }}>جارٍ استخراج الإطارات محليًا… {frameProgress.completed} / {frameProgress.total} · Extracting locally</Text>
           ) : null}
           {frameStatus === 'ready' ? (
+            <Text style={{ color: C.mint, fontSize: 12 }}>اكتملت العينة: {frames.length} / {frameProgress.total} إطارًا · Complete sample</Text>
+          ) : null}
+          {(frameStatus === 'ready' || frameStatus === 'partial') ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
               {frames.map((frame, index) => {
                 const timestamp = typeof frame.actualTime === 'number' ? frame.actualTime : frame.requestedTime;
@@ -409,10 +434,19 @@ export default function NewCaseScreen() {
               })}
             </View>
           ) : null}
-          {frameStatus === 'error' ? (
-            <Text style={{ color: C.amber, fontSize: 12, lineHeight: 19 }}>
-              {frameError || 'تعذر استخراج الإطارات.'}
-            </Text>
+          {frameStatus === 'partial' || frameStatus === 'error' ? (
+            <>
+              <Text style={{ color: C.amber, fontSize: 12, lineHeight: 19 }}>
+                {frameError || 'تعذر استخراج الإطارات.'}
+              </Text>
+              <TouchableOpacity
+                onPress={retryFrameExtraction}
+                style={{ borderColor: C.amber, borderWidth: 1, padding: 12, borderRadius: 10, alignItems: 'center' }}
+              >
+                <Text style={{ color: C.amber, fontWeight: '900' }}>إعادة محاولة استخراج الإطارات محليًا / Retry extraction</Text>
+              </TouchableOpacity>
+              <Text style={{ color: C.muted, fontSize: 10, lineHeight: 16 }}>تعيد المحاولة استخراج العينة كاملة من البداية؛ لا ترفع الفيديو ولا تستكمل من خادم خارجي.</Text>
+            </>
           ) : null}
         </View>
       ) : null}

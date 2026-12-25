@@ -116,7 +116,7 @@ export function summarizeFramePerformance(inferenceDurationsMs, pipelineElapsedM
     p50InferenceMs: percentile(0.50),
     p95InferenceMs: percentile(0.95),
     pipelineElapsedMs,
-    sampledInferenceFps: pipelineElapsedMs > 0 ? sorted.length / (pipelineElapsedMs / 1000) : null,
+    sampledInferenceFps: totalInferenceMs > 0 ? sorted.length / (totalInferenceMs / 1000) : null,
     scope: 'SAMPLED_LOCAL_ANDROID_INFERENCE_ONLY',
   };
 }
