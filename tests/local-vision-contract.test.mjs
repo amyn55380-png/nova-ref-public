@@ -80,7 +80,8 @@ test("one-tap local pipeline verifies evidence before running any on-device infe
   assert.ok(inferenceIndex > verifyIndex, "inference must happen only after integrity verification");
   assert.match(screen, /runAutomaticLocalPipeline/);
   assert.match(screen, /RUN LOCAL ANALYSIS/);
-  assert.match(screen, /عينة زمنية تصل إلى 48 إطارًا/);\n  assert.match(screen, /ليست فحصًا لكل إطار/);
+  assert.match(screen, /عينة زمنية تصل إلى 48 إطارًا/);
+  assert.match(screen, /ليست فحصًا لكل إطار/);
   const intake = readFileSync(new URL("../app/(tabs)/case.tsx", import.meta.url), "utf8");
   assert.match(intake, /maxSampleFrames = 48/);
   assert.match(intake, /batchSize = 6/);
