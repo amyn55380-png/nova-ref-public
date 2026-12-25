@@ -123,6 +123,13 @@ jobs:
       - name: Generate production Android project
         run: npx expo prebuild --clean --platform android
 
+      - name: Prepare local MediaPipe Android runtime smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash .github/scripts/prepare-android-vision-instrumented-test.sh
+          echo "Prepared a synthetic-bitmap instrumentation test; no user media is used."
+
       - name: Verify Android app-data backup is disabled
         shell: bash
         run: |
