@@ -80,7 +80,8 @@ test("one-tap local pipeline verifies evidence before running any on-device infe
   assert.ok(inferenceIndex > verifyIndex, "inference must happen only after integrity verification");
   assert.match(screen, /runAutomaticLocalPipeline/);
   assert.match(screen, /RUN LOCAL ANALYSIS/);
-  assert.match(screen, /لا يشمل ذلك كل إطارات الفيديو/);\n  const intake = readFileSync(new URL("../app/(tabs)/case.tsx", import.meta.url), "utf8");\n  assert.match(intake, /maxSampleFrames = 48/);\n  assert.match(intake, /batchSize = 6/);\n  assert.match(intake, /FRAME_SAMPLE_INCOMPLETE/);\n  assert.match(intake, /frameProgress/);\n  assert.match(intake, /duration \* \(index \+ 0\.5\) \/ sampleCount/);
+  assert.match(screen, /لا يشمل ذلك كل إطارات الفيديو/);
+  const intake = readFileSync(new URL("../app/(tabs)/case.tsx", import.meta.url), "utf8");\n  assert.match(intake, /maxSampleFrames = 48/);\n  assert.match(intake, /batchSize = 6/);\n  assert.match(intake, /FRAME_SAMPLE_INCOMPLETE/);\n  assert.match(intake, /frameProgress/);\n  assert.match(intake, /duration \* \(index \+ 0\.5\) \/ sampleCount/);
   assert.match(screen, /REFEREE_MODEL_NOT_VALIDATED/);
 });
 
