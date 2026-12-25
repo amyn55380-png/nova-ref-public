@@ -12,27 +12,36 @@
   "candidate": {
     "id": "mobadam-football-player-detection-yolo26l",
     "source": "https://huggingface.co/mobadam/football-player-detection",
-    "declaredLicense": "Apache-2.0",
-    "declaredClasses": ["Ball", "Player", "Referee", "Goalkeeper"],
-    "artifactFormatObserved": "PyTorch .pt",
-    "artifactSha256": null,
-    "artifactBytes": null,
+    "declaredLicense": "Apache-2.0 (repository card claim)",
+    "declaredClasses": [
+      "Ball",
+      "Player",
+      "Referee",
+      "Goalkeeper"
+    ],
+    "artifactFormatObserved": "PyTorch .pt (pickle-based checkpoint)",
+    "artifactSha256": "05ee5d6c1ed37d92b0425a4d98cbb656bd71869860615590dbfaae913d75087f",
+    "artifactBytes": 53140901,
     "androidRuntime": null,
     "conversionToolchain": null,
-    "dependencyLicenseAudit": "NOT_VERIFIED",
+    "dependencyLicenseAudit": "CONFLICT_UNRESOLVED",
     "redistributionRights": "NOT_VERIFIED",
     "heldOutBenchmark": "NOT_RUN",
     "physicalDeviceBenchmark": "NOT_RUN",
-    "status": "RESEARCH_CANDIDATE_ONLY",
+    "status": "BLOCKED_LICENSE_AND_ANDROID_VALIDATION",
     "blockers": [
-      "Exact downloadable artifact and SHA-256 not pinned",
-      "No verified Android-compatible conversion artifact",
-      "No dependency and redistribution license audit",
-      "No held-out referee-reviewed benchmark",
-      "No physical-device latency, memory, thermal, or battery measurements"
-    ]
+      "Checkpoint is a pickle-based PyTorch artifact; do not deserialize before isolated security review",
+      "Repository declares Apache-2.0, while Ultralytics states its YOLO-trained models are AGPL-3.0 by default; applicable rights are unresolved",
+      "Ultralytics states commercial, proprietary, embedded, and closed-source deployment may require an Enterprise license unless the complete project is released under AGPL-3.0",
+      "No verified Android-compatible conversion artifact or reproducible conversion record",
+      "No numerical parity report or physical-device performance measurements",
+      "No held-out referee-reviewed benchmark"
+    ],
+    "sourceRevision": "101de28"
   },
   "requiredBeforeApproval": [
+    "Resolve the apparent Apache-2.0 versus Ultralytics AGPL-3.0 model licensing conflict in writing; do not assume the model card alone settles upstream model rights",
+    "Review the pickle checkpoint in a no-secrets isolated environment before any deserialization",
     "Pinned source revision and exact artifact SHA-256",
     "Verified license for weights, code, runtime, conversion tools, and redistribution",
     "Deterministic Android conversion and reproducible build",
