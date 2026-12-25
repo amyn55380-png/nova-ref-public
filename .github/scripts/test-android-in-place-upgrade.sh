@@ -9,6 +9,16 @@ test -s "$PREVIOUS_APK"
 test -s "$NEW_APK"
 
 adb wait-for-device
+
+echo "Running MediaPipe instrumentation smoke test on a synthetic in-memory bitmap."
+./android/gradlew -p android :app:connectedDebugAndroidTest --no-daemon --stacktrace --max-workers=2
+
+# The debug test package is disposable. Remove it before installing the original
+# release-signed APK so the mandatory signature-preserving update test remains valid.
+adb uninstall "$PACKAGE" >/dev/null 2>&1 || true
+adb uninstall "$PACKAGE.test" >/dev/null 2>&1 || true
+adb wait-for-device
+
 echo "Installing previous signed NOVA REF release."
 adb install "$PREVIOUS_APK"
 adb shell monkey -p "$PACKAGE" 1 >/dev/null
