@@ -5,15 +5,24 @@ export function buildTemporalTracklets(frames, options = {}) {
   const maxCenterDistance = options.maxCenterDistance ?? 0.16;
   const minIoU = options.minIoU ?? 0.02;
   if (!Array.isArray(frames)) throw new TypeError('FRAMES_MUST_BE_ARRAY');
+  if (!Number.isFinite(maxGapSeconds) || maxGapSeconds <= 0 ||
+      !Number.isFinite(maxCenterDistance) || maxCenterDistance < 0 || maxCenterDistance > Math.SQRT2 ||
+      !Number.isFinite(minIoU) || minIoU < 0 || minIoU > 1) {
+    throw new Error('INVALID_TRACKING_OPTIONS');
+  }
   const ordered = frames.map((frame, index) => ({ ...frame, _inputIndex: index }))
     .sort((a, b) => a.timestampSeconds - b.timestampSeconds || a._inputIndex - b._inputIndex);
   for (const frame of ordered) {
     if (!Number.isFinite(frame.timestampSeconds) || frame.timestampSeconds < 0 ||
+        !Number.isInteger(frame.index) || frame.index < 0 ||
+        !['actual', 'requested'].includes(frame.timestampBasis) ||
         !Array.isArray(frame.detections)) throw new Error('INVALID_TEMPORAL_FRAME');
     for (const d of frame.detections) {
       if (!['person', 'sports ball'].includes(d.label) ||
           ![d.x, d.y, d.width, d.height, d.score].every(Number.isFinite) ||
-          d.width < 0 || d.height < 0) throw new Error('INVALID_GENERIC_DETECTION');
+          d.width <= 0 || d.height <= 0 || d.score < 0 || d.score > 1 ||
+          d.x < 0 || d.y < 0 || d.x + d.width > 1.000001 ||
+          d.y + d.height > 1.000001) throw new Error('INVALID_GENERIC_DETECTION');
     }
   }
   const tracks = [];
