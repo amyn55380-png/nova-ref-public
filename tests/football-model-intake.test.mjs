@@ -52,3 +52,19 @@ test("MIT FootAndBall candidate is research-only until weights and Android gates
   assert.ok(candidate.blockers.some((item) => item.includes("checkpoint")));
   assert.ok(candidate.blockers.some((item) => item.includes("referees")));
 });
+
+test("FootAndBall Android POC contract is pinned and remains explicitly unconverted", () => {
+  const candidate = manifest.additionalCandidates.find((item) => item.id === "jac99-footandball-2020");
+  const poc = readFileSync(new URL("../docs/NOVA_REF_FOOTANDBALL_ANDROID_CONVERSION_POC.md", import.meta.url), "utf8");
+  assert.equal(candidate.sourceRevision, "01261092a93de55026745e532a2e12188ad86801");
+  assert.equal(candidate.androidRuntime, "ONNX_RUNTIME_ANDROID_POC_ONLY");
+  assert.equal(candidate.conversionStatus, "NOT_RUN_NO_CHECKPOINT_HASH");
+  assert.equal(candidate.weightsSha256, null);
+  assert.deepEqual(candidate.inputContract.shape, [1, 3, 368, 640]);
+  assert.deepEqual(candidate.outputContract.map((output) => output.shape), ["[1,23,40,4]", "[1,23,40,2]", "[1,92,160,2]"]);
+  assert.match(poc, /torch\.load\(\.\.\., weights_only=True\)/);
+  assert.match(poc, /Do NOT export the `detect` branch/);
+  assert.match(poc, /airplane-mode operation/);
+  assert.match(poc, /POC_DESIGN_COMPLETE_CONVERSION_NOT_RUN/);
+  assert.equal(candidate.approval, "NOT_APPROVED");
+});
