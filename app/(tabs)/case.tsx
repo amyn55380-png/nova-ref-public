@@ -441,7 +441,6 @@ export default function NewCaseScreen() {
               </Text>
               <TouchableOpacity
                 onPress={retryFrameExtraction}
-                disabled={frameStatus === 'extracting'}
                 style={{ borderColor: C.amber, borderWidth: 1, padding: 12, borderRadius: 10, alignItems: 'center' }}
               >
                 <Text style={{ color: C.amber, fontWeight: '900' }}>إعادة محاولة استخراج الإطارات محليًا / Retry extraction</Text>
