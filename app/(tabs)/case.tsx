@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'expo-router';
 import { Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { Image } from 'expo-image';
@@ -48,13 +48,13 @@ export default function NewCaseScreen() {
   const [autoSaveAttemptedUri, setAutoSaveAttemptedUri] = useState<string | null>(null);
   const player = useVideoPlayer(null);
 
-  const refreshSavedCases = async () => {
+  const refreshSavedCases = useCallback(async () => {
     try {
       setSavedCases(await listLocalEvidence());
     } catch (error) {
       setSaveMessage(error instanceof Error ? error.message : 'تعذر قراءة سجل الأدلة المحلي.');
     }
-  };
+  }, []);
 
   useEffect(() => {
     void refreshSavedCases();
@@ -161,7 +161,7 @@ export default function NewCaseScreen() {
     }
   };
 
-  const saveCurrentEvidence = async () => {
+  const saveCurrentEvidence = useCallback(async () => {
     if (!asset?.uri || saveBusy || frameStatus === 'extracting') return;
     setSaveBusy(true);
     setSaveMessage('');
@@ -188,7 +188,7 @@ export default function NewCaseScreen() {
     } finally {
       setSaveBusy(false);
     }
-  };
+  }, [asset, saveBusy, frameStatus, frames, refreshSavedCases]);
 
   // Save evidence automatically after the device has generated its local frame sample.
   // This removes the extra save-button step while keeping the original video on the phone.
@@ -196,7 +196,7 @@ export default function NewCaseScreen() {
     if (!asset?.uri || frameStatus !== 'ready' || frames.length === 0 || saveBusy || autoSaveAttemptedUri === asset.uri) return;
     setAutoSaveAttemptedUri(asset.uri);
     void saveCurrentEvidence();
-  }, [asset?.uri, frameStatus, frames, saveBusy, autoSaveAttemptedUri]);
+  }, [asset?.uri, frameStatus, frames, saveBusy, autoSaveAttemptedUri, saveCurrentEvidence]);
 
   const verifySavedEvidence = async (id: string) => {
     try {
