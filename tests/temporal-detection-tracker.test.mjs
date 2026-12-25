@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTemporalTracklets } from '../src/vision/temporalDetectionTracker.mjs';
+import { buildTemporalTracklets, summarizeFramePerformance } from '../src/vision/temporalDetectionTracker.mjs';
 const det=(label,x,y=0)=>({label,score:.9,x,y,width:.1,height:.2});
 const frame=(index,time,detections)=>({index,timestampSeconds:time,timestampBasis:'requested',detections});
 test('associates nearby same-class detections across adjacent sampled frames',()=>{
@@ -33,4 +33,19 @@ test('rejects boxes outside normalized image coordinates and invalid confidence'
 test('rejects invalid tracker thresholds and missing frame provenance',()=>{
  assert.throws(()=>buildTemporalTracklets([], {maxGapSeconds:0}),/INVALID_TRACKING_OPTIONS/);
  assert.throws(()=>buildTemporalTracklets([{index:0,timestampSeconds:1,detections:[]}]),/INVALID_TEMPORAL_FRAME/);
+});
+
+test('summarizes local sampled inference timings without claiming model accuracy',()=>{
+ const r=summarizeFramePerformance([10,30,20,40],2000);
+ assert.equal(r.measuredFrames,4);
+ assert.equal(r.totalInferenceMs,100);
+ assert.equal(r.meanInferenceMs,25);
+ assert.equal(r.p50InferenceMs,20);
+ assert.equal(r.p95InferenceMs,40);
+ assert.equal(r.sampledInferenceFps,2);
+ assert.equal(r.scope,'SAMPLED_LOCAL_ANDROID_INFERENCE_ONLY');
+});
+test('rejects missing or invalid performance measurements',()=>{
+ assert.throws(()=>summarizeFramePerformance([],100),/INVALID_PERFORMANCE_MEASUREMENTS/);
+ assert.throws(()=>summarizeFramePerformance([10,-1],100),/INVALID_PERFORMANCE_MEASUREMENTS/);
 });
