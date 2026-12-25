@@ -1,0 +1,4 @@
+export type TemporalDetection = { label: 'person' | 'sports ball'; score: number; x: number; y: number; width: number; height: number };
+export type TemporalFrame = { index: number; timestampSeconds: number; timestampBasis: 'actual' | 'requested'; detections: TemporalDetection[] };
+export type TemporalTracklets = { status: 'SAMPLED_FRAME_TRACKLETS_ONLY'; method: string; maxGapSeconds: number; tracks: Array<{ id: string; label: 'person' | 'sports ball'; observationCount: number; startSeconds: number; endSeconds: number; observations: Array<{ frameIndex: number; timestampSeconds: number; timestampBasis: 'actual' | 'requested'; detectionIndex: number; detection: TemporalDetection }> }>; limitations: string[] };
+export function buildTemporalTracklets(frames: TemporalFrame[], options?: { maxGapSeconds?: number; maxCenterDistance?: number; minIoU?: number }): TemporalTracklets;
