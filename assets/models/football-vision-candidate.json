@@ -54,5 +54,38 @@
     "id": "mediapipe-efficientdet-lite0-int8-coco-v1",
     "scope": "GENERIC_COCO_OBJECT_DETECTION_ONLY",
     "refereeDecisionModel": false
-  }
+  },
+  "additionalCandidates": [
+    {
+      "id": "jac99-footandball-2020",
+      "source": "https://github.com/jac99/FootAndBall",
+      "sourceRevision": "master (revision not pinned in this intake)",
+      "declaredCodeLicense": "MIT",
+      "weightsArtifact": "models/model_20201019_1416_final.pth",
+      "weightsBytes": 825503,
+      "weightsSha256": null,
+      "architecture": "Custom fully-convolutional FPN with separate high-resolution ball and lower-resolution player heads",
+      "declaredClasses": [
+        "Ball",
+        "Player"
+      ],
+      "scope": "OBJECT_DETECTION_ONLY",
+      "androidRuntime": null,
+      "conversionToolchain": null,
+      "dependencyLicenseAudit": "NOT_VERIFIED",
+      "trainingDataRights": "NOT_VERIFIED",
+      "heldOutBenchmark": "NOT_RUN",
+      "physicalDeviceBenchmark": "NOT_RUN",
+      "status": "RESEARCH_CANDIDATE_ONLY",
+      "blockers": [
+        "MIT license is verified for repository code; separate license and redistribution rights for the pretrained weights are not explicitly established",
+        "Training data includes ISSIA-CNR Soccer and SoccerPlayerDetection; dataset licenses and rights to redistribute derived weights require independent verification",
+        "The detector recognizes ball and players only; it does not detect referees or issue referee decisions",
+        "PyTorch checkpoint has not been exported to ONNX, LiteRT, or TFLite",
+        "No Android integration, parity, offline, latency, memory, thermal, battery, or crash testing",
+        "Published work dates to 2020 and requires fresh validation on current broadcast and phone-recorded footage"
+      ],
+      "approval": "NOT_APPROVED"
+    }
+  ]
 }
