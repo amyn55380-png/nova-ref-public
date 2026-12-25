@@ -48,6 +48,9 @@ assert.ok(localRoom.includes('autoRunAttemptedRef'), 'New local evidence must be
 assert.ok(localRoom.includes('runPipelineRef.current=runAutomaticLocalPipeline'), 'Automatic scan must use the same guarded local pipeline as manual retry.');
 assert.ok(localRoom.includes('listLocalAnalyses()'), 'Existing local analysis records must prevent duplicate automatic scans.');
 assert.ok(localRoom.includes('if(visionBusy)return'), 'Evidence selection must be locked while a scan is active.');
+assert.ok(localRoom.includes('cancelRequestedRef'), 'Local analysis must expose a safe cancellation signal.');
+assert.ok(localRoom.includes('ANALYSIS_CANCELLED_BY_USER'), 'Cancellation must be checked between local inference operations.');
+assert.ok(localRoom.includes('لم يتم حفظ نتيجة جزئية على أنها مكتملة'), 'Cancelled analysis must not be represented as a completed saved result.');
 
 
 // Legacy case details may show metadata and historical results, but may not fetch media or start cloud AI.
