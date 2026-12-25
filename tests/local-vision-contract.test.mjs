@@ -86,7 +86,7 @@ test("one-tap local pipeline verifies evidence before running any on-device infe
   assert.match(intake, /batchSize = 6/);
   assert.match(intake, /FRAME_SAMPLE_INCOMPLETE/);
   assert.match(intake, /frameProgress/);
-  assert.match(intake, /duration \\* \\(index \\+ 0\\.5\\) \\/ sampleCount/);
+  assert.ok(intake.includes("duration * (index + 0.5) / sampleCount"));
   assert.match(screen, /REFEREE_MODEL_NOT_VALIDATED/);
 });
 
