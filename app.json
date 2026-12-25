@@ -22,7 +22,8 @@
     },
     "android": {
       "package": "com.novaref.app",
-      "versionCode": 2
+      "versionCode": 2,
+      "allowBackup": false
     },
     "experiments": {
       "typedRoutes": true
