@@ -9,6 +9,7 @@ const cloudFunction = fs.readFileSync('supabase/functions/analyze-case/index.ts'
 const privacyMigration = fs.readFileSync('supabase/migrations/20261224000100_nova_ref_local_only_privacy_lock.sql', 'utf8');
 const report = fs.readFileSync('app/(tabs)/report.tsx', 'utf8');
 const truthRoom = fs.readFileSync('app/(tabs)/truth-room.tsx', 'utf8');
+const home = fs.readFileSync('app/(tabs)/index.tsx', 'utf8');
 
 // Intake must keep all selected media on-device.
 assert.ok(!intake.includes("from '@/lib/supabase'"), 'Video intake must not import Supabase.');
@@ -87,6 +88,9 @@ assert.ok(!/(from\s+['"]@\/lib\/supabase|supabase\.(from|functions)|functions\.i
 assert.ok(caseDetails.includes('geometry_integrity'));
 assert.ok(truthRoom.includes('listLocalEvidence'));
 assert.ok(truthRoom.includes('listLocalAnalyses'));
+assert.ok(home.includes("listLocalEvidence") && home.includes("listLocalAnalyses"), 'Home dashboard must read actual local evidence and analysis counts.');
+assert.ok(home.includes('LOCAL EVIDENCE') && home.includes('LOCAL ANALYSES'), 'Home dashboard must label on-device counts clearly.');
+assert.ok(home.includes('loadLocalStats'), 'Home dashboard local metrics must refresh on focus and pull-to-refresh.');
 assert.ok(!/(from\s+['"]@\/lib\/supabase|supabase\.(from|functions)|functions\.invoke)/i.test(truthRoom));
 
 const tabs = fs.readFileSync('app/(tabs)/_layout.tsx', 'utf8');
