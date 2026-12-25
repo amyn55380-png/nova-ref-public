@@ -7,6 +7,7 @@ const native = readFileSync(new URL("../modules/nova-ref-vision/android/src/main
 const bridge = readFileSync(new URL("../src/vision/localObjectDetection.ts", import.meta.url), "utf8");
 const screen = readFileSync(new URL("../app/(tabs)/analysis.tsx", import.meta.url), "utf8");
 const localStore = readFileSync(new URL("../src/evidence/localAnalysisStore.ts", import.meta.url), "utf8");
+const temporalTracker = readFileSync(new URL("../src/vision/temporalDetectionTracker.mjs", import.meta.url), "utf8");
 const reportScreen = readFileSync(new URL("../app/(tabs)/report.tsx", import.meta.url), "utf8");
 const truthRoom = readFileSync(new URL("../app/(tabs)/truth-room.tsx", import.meta.url), "utf8");
 const androidBuild = readFileSync(new URL("../modules/nova-ref-vision/android/build.gradle", import.meta.url), "utf8");
@@ -102,7 +103,7 @@ test("completed local detections are persisted with source and frame provenance"
   assert.match(localStore, /timestampBasis/);
   assert.match(localStore, /inferenceMs/);
   assert.match(localStore, /performance\?:/);
-  assert.match(localStore, /SAMPLED_LOCAL_ANDROID_INFERENCE_ONLY/);
+  assert.match(temporalTracker, /SAMPLED_LOCAL_ANDROID_INFERENCE_ONLY/);
   assert.match(localStore, /REFEREE_MODEL_NOT_VALIDATED/);
   assert.match(localStore, /refereeDecisionIssued: false/);
 });
