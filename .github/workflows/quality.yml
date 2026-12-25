@@ -5,6 +5,7 @@ concurrency:
 on:
   push:
     branches: [main, nova-ref-v2-bootstrap, nova-ref-v4-free-first, feat/nova-ref-professional-workspace, feat/nova-ref-guided-incident-review, feat/nova-ref-zero-friction-local-intake]
+  # Run the full quality gate for every PR target branch.
   pull_request:
   workflow_dispatch:
 jobs:
