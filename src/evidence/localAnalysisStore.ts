@@ -1,6 +1,6 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import type { LocalFrameDetectionResult } from '../vision/localObjectDetection';
-import type { TemporalTracklets } from '../vision/temporalDetectionTracker.mjs';
+import type { FramePerformanceSummary, TemporalTracklets } from '../vision/temporalDetectionTracker.mjs';
 
 const ROOT_NAME = 'nova-ref-analysis';
 const SCHEMA_VERSION = 1 as const;
@@ -17,7 +17,8 @@ export type LocalAnalysisFrame = {
   detections: LocalFrameDetectionResult['detections'];
 };
 
-export type LocalAnalysisRecord = {\n  performance?: { measuredFrames: number; totalInferenceMs: number; meanInferenceMs: number; p50InferenceMs: number; p95InferenceMs: number; pipelineElapsedMs: number; sampledInferenceFps: number | null; scope: 'SAMPLED_LOCAL_ANDROID_INFERENCE_ONLY' };
+export type LocalAnalysisRecord = {
+  performance?: FramePerformanceSummary;
   schemaVersion: 1;
   id: string;
   evidenceId: string;
@@ -53,6 +54,7 @@ export async function saveLocalAnalysis(input: {
   evidenceId: string;
   sourceVideoSha256: string;
   temporalTracking?: TemporalTracklets;
+  performance?: FramePerformanceSummary;
   frames: Array<{
     imageFileName: string;
     timestampSeconds: number;
@@ -93,7 +95,8 @@ export async function saveLocalAnalysis(input: {
     frameCount: frames.length,
     detectionCount: frames.reduce((sum, frame) => sum + frame.detections.length, 0),
     frames,
-    ...(input.temporalTracking ? { temporalTracking: input.temporalTracking } : {}),\n    ...(input.performance ? { performance: input.performance } : {}),
+    ...(input.temporalTracking ? { temporalTracking: input.temporalTracking } : {}),
+    ...(input.performance ? { performance: input.performance } : {}),
     failureCode: null,
     limitations: [
       'A bounded, evenly-spaced sample of up to 48 frames across the clip was processed; this is not exhaustive frame-by-frame decoding and may miss brief events between samples.',
