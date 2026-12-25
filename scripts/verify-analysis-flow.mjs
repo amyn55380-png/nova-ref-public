@@ -20,6 +20,7 @@ assert.ok(intake.includes('useVideoPlayer(null)'));
 assert.ok(intake.includes('generateThumbnailsAsync'));
 assert.ok(intake.includes('saveLocalEvidence'));
 assert.ok(intake.includes('verifyLocalEvidence'));
+assert.ok(intake.includes("router.push('/(tabs)/analysis')"), 'Saving a complete local evidence packet must open the Analysis Room automatically.');
 
 // The evidence archive must not contain network or remote-AI code.
 assert.ok(!evidenceStore.includes('fetch(') && !evidenceStore.includes('.upload(') &&
