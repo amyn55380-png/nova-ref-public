@@ -51,6 +51,11 @@ assert.ok(localRoom.includes('if(visionBusy)return'), 'Evidence selection must b
 assert.ok(localRoom.includes('cancelRequestedRef'), 'Local analysis must expose a safe cancellation signal.');
 assert.ok(localRoom.includes('ANALYSIS_CANCELLED_BY_USER'), 'Cancellation must be checked between local inference operations.');
 assert.ok(localRoom.includes('لم يتم حفظ نتيجة جزئية على أنها مكتملة'), 'Cancelled analysis must not be represented as a completed saved result.');
+assert.ok(localRoom.includes("type PipelinePhase='idle'|'verifying'|'detecting'|'tracking'|'saving'"), 'Analysis progress must expose explicit pipeline phases.');
+assert.ok(localRoom.includes("setPipelinePhase('saving')"), 'The UI must distinguish the final local save phase.');
+assert.ok(localRoom.includes("pipelinePhase!=='saving'"), 'Cancellation must be disabled while a record is being committed.');
+assert.ok(localRoom.includes('المرحلة 1/4') && localRoom.includes('المرحلة 4/4'), 'Users must see which analysis phase is running.');
+assert.ok(localRoom.includes('التحقق من سلامته يظهر في المرحلة التالية'), 'Metadata presence must not be mislabeled as verified integrity.');
 
 
 // Legacy case details may show metadata and historical results, but may not fetch media or start cloud AI.
