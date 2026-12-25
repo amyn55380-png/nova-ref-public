@@ -5,8 +5,8 @@ concurrency:
 on:
   push:
     branches: [main, nova-ref-v2-bootstrap, nova-ref-v4-free-first]
+  # Run quality checks for pull requests targeting any branch.
   pull_request:
-    branches: [main]
   workflow_dispatch:
 jobs:
   quality:
