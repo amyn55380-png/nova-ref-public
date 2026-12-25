@@ -1,0 +1,79 @@
+name: NOVA REF LiteRT artifact resolution probe
+
+on:
+  push:
+    branches: [feat/nova-ref-professional-workspace]
+    paths:
+      - ".github/workflows/litert-artifact-probe.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  resolve-litert-artifacts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+
+      - name: Verify pinned LiteRT 2.5.0 AAR artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/novaref-litert-probe
+          cd /tmp/novaref-litert-probe
+          cat > settings.gradle <<'EOF'
+          rootProject.name = "novaref-litert-artifact-probe"
+          EOF
+          cat > build.gradle <<'EOF'
+          repositories {
+              google()
+              mavenCentral()
+          }
+
+          configurations {
+              litertCpuArtifact
+              litertGpuArtifact
+          }
+
+          dependencies {
+              litertCpuArtifact("com.google.ai.edge.litert:litert:2.5.0") {
+                  transitive = false
+              }
+              litertGpuArtifact("com.google.ai.edge.litert:litert-gpu:2.5.0") {
+                  transitive = false
+              }
+          }
+
+          tasks.register("verifyLiteRTArtifacts") {
+              doLast {
+                  [
+                      "litertCpuArtifact": "com.google.ai.edge.litert:litert:2.5.0",
+                      "litertGpuArtifact": "com.google.ai.edge.litert:litert-gpu:2.5.0"
+                  ].each { configurationName, expectedCoordinate ->
+                      def files = configurations.getByName(configurationName).resolve()
+                      if (files.size() != 1) {
+                          throw new GradleException("Expected exactly one direct artifact for ${expectedCoordinate}; got ${files.size()}")
+                      }
+                      def artifact = files.first()
+                      if (!artifact.name.endsWith(".aar") || artifact.length() == 0) {
+                          throw new GradleException("Unexpected or empty artifact for ${expectedCoordinate}: ${artifact.name}")
+                      }
+                      println("DIRECT_ARTIFACT_VERIFIED ${expectedCoordinate} -> ${artifact.name} (${artifact.length()} bytes)")
+                      def digest = java.security.MessageDigest.getInstance("SHA-256").digest(artifact.bytes)
+                      println("SHA256 ${expectedCoordinate}: " + digest.collect { String.format("%02x", it) }.join())
+                  }
+              }
+          }
+          EOF
+          gradle --no-daemon --stacktrace verifyLiteRTArtifacts

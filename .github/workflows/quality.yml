@@ -4,9 +4,9 @@ concurrency:
   cancel-in-progress: true
 on:
   push:
-    branches: [main, nova-ref-v2-bootstrap, nova-ref-v4-free-first]
+    branches: [main, nova-ref-v2-bootstrap, nova-ref-v4-free-first, feat/nova-ref-professional-workspace]
   pull_request:
-    branches: [main]
+    branches: [main, migration/v5-local-evidence]
   workflow_dispatch:
 jobs:
   quality:
