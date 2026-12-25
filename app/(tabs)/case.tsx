@@ -42,6 +42,7 @@ export default function NewCaseScreen() {
   const [frames, setFrames] = useState<VideoThumbnail[]>([]);
   const [frameStatus, setFrameStatus] = useState<'idle' | 'extracting' | 'ready' | 'error'>('idle');
   const [frameError, setFrameError] = useState('');
+  const [frameProgress, setFrameProgress] = useState({ completed: 0, total: 0 });
   const [savedCases, setSavedCases] = useState<SavedEvidenceSummary[]>([]);
   const [saveBusy, setSaveBusy] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
@@ -63,6 +64,7 @@ export default function NewCaseScreen() {
   useEffect(() => {
     let active = true;
     setFrames([]);
+    setFrameProgress({ completed: 0, total: 0 });
     setFrameError('');
     setFrameStatus(asset?.uri ? 'extracting' : 'idle');
 
@@ -80,22 +82,37 @@ export default function NewCaseScreen() {
         return;
       }
 
-      // A bounded evidence sample: six requested timestamps, never a claim of exhaustive frame analysis.
-      const sampleCount = Math.min(6, Math.max(1, Math.floor(duration)));
+      // Bounded, evenly-spaced temporal coverage across the complete clip.
+      // This is still sampling, not exhaustive frame-by-frame decoding.
+      const maxSampleFrames = 48;
+      const sampleCount = Math.min(maxSampleFrames, Math.max(1, Math.ceil(duration / 2)));
       const times = Array.from(
         { length: sampleCount },
-        (_, index) => duration * (index + 1) / (sampleCount + 1),
+        (_, index) => duration * (index + 0.5) / sampleCount,
       );
+      const batchSize = 6;
+      const collected: VideoThumbnail[] = [];
+      setFrameProgress({ completed: 0, total: sampleCount });
 
       try {
-        const generated = await player.generateThumbnailsAsync(times, {
-          maxWidth: 640,
-          maxHeight: 360,
-        });
+        for (let offset = 0; offset < times.length; offset += batchSize) {
+          if (!active) return;
+          const batchTimes = times.slice(offset, offset + batchSize);
+          const generated = await player.generateThumbnailsAsync(batchTimes, {
+            maxWidth: 640,
+            maxHeight: 360,
+          });
+          if (!active) return;
+          collected.push(...generated);
+          setFrames([...collected]);
+          setFrameProgress({ completed: Math.min(offset + generated.length, sampleCount), total: sampleCount });
+        }
         if (!active) return;
-        setFrames(generated);
-        setFrameStatus(generated.length ? 'ready' : 'error');
-        if (!generated.length) setFrameError('لم يُرجع الجهاز أي إطارات لهذا الفيديو.');
+        setFrameStatus(collected.length ? 'ready' : 'error');
+        if (!collected.length) setFrameError('لم يُرجع الجهاز أي إطارات لهذا الفيديو.');
+        else if (collected.length < sampleCount) {
+          setFrameError(`اكتمل استخراج جزئي: ${collected.length} من ${sampleCount} إطارًا. لن نعتبر العينة كاملة.`);
+        }
       } catch (error) {
         if (!active) return;
         setFrameStatus('error');
@@ -166,6 +183,9 @@ export default function NewCaseScreen() {
     setSaveBusy(true);
     setSaveMessage('');
     try {
+      if (frameError || frameProgress.completed !== frameProgress.total) {
+        throw new Error('FRAME_SAMPLE_INCOMPLETE: لا يمكن حفظ عينة إطارات غير مكتملة. أعد اختيار الفيديو أو حاول مرة أخرى.');
+      }
       const frameRecords = frames.map((frame) => ({
         timestampSeconds: typeof frame.actualTime === 'number' ? frame.actualTime : frame.requestedTime,
         timestampBasis: (typeof frame.actualTime === 'number' ? 'actual' : 'requested') as 'actual' | 'requested',
@@ -188,7 +208,7 @@ export default function NewCaseScreen() {
     } finally {
       setSaveBusy(false);
     }
-  }, [asset, saveBusy, frameStatus, frames, refreshSavedCases]);
+  }, [asset, saveBusy, frameStatus, frames, frameError, frameProgress, refreshSavedCases]);
 
   // Save evidence automatically after the device has generated its local frame sample.
   // This removes the extra save-button step while keeping the original video on the phone.
