@@ -97,3 +97,26 @@ function observation(frame, detectionIndex) {
     timestampBasis: frame.timestampBasis, detectionIndex,
     detection: frame.detections[detectionIndex] };
 }
+
+ 
+// Runtime measurements describe the sampled local pipeline only, not detector accuracy.
+export function summarizeFramePerformance(inferenceDurationsMs, pipelineElapsedMs) {
+  if (!Array.isArray(inferenceDurationsMs) || inferenceDurationsMs.length === 0 ||
+      !inferenceDurationsMs.every(value => Number.isFinite(value) && value >= 0) ||
+      !Number.isFinite(pipelineElapsedMs) || pipelineElapsedMs < 0) {
+    throw new Error('INVALID_PERFORMANCE_MEASUREMENTS');
+  }
+  const sorted = [...inferenceDurationsMs].sort((a, b) => a - b);
+  const percentile = p => sorted[Math.min(sorted.length - 1, Math.ceil(p * sorted.length) - 1)];
+  const totalInferenceMs = sorted.reduce((sum, value) => sum + value, 0);
+  return {
+    measuredFrames: sorted.length,
+    totalInferenceMs,
+    meanInferenceMs: totalInferenceMs / sorted.length,
+    p50InferenceMs: percentile(0.50),
+    p95InferenceMs: percentile(0.95),
+    pipelineElapsedMs,
+    sampledInferenceFps: pipelineElapsedMs > 0 ? sorted.length / (pipelineElapsedMs / 1000) : null,
+    scope: 'SAMPLED_LOCAL_ANDROID_INFERENCE_ONLY',
+  };
+}
