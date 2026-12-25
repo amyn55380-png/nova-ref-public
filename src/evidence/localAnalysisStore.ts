@@ -1,7 +1,7 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import type { LocalFrameDetectionResult } from '../vision/localObjectDetection';
 import type { FramePerformanceSummary, TemporalTracklets } from '../vision/temporalDetectionTracker.mjs';
-import { validateAnalysisProvenance } from './analysisRecordValidation.mjs';
+import { validateAnalysisProvenance, validateStoredAnalysisRecord } from './analysisRecordValidation.mjs';
 
 const ROOT_NAME = 'nova-ref-analysis';
 const SCHEMA_VERSION = 1 as const;
@@ -121,14 +121,8 @@ export async function listLocalAnalyses(): Promise<LocalAnalysisRecord[]> {
     if (!(entry instanceof File) || !/^analysis-[a-z0-9-]+\.json$/.test(entry.name)) continue;
     try {
       const parsed = JSON.parse(await entry.text()) as LocalAnalysisRecord;
-      if (
-        parsed.schemaVersion !== SCHEMA_VERSION ||
-        parsed.id !== entry.name ||
-        !/^case-[a-z0-9-]+$/.test(parsed.evidenceId) ||
-        parsed.refereeDecisionIssued !== false ||
-        parsed.modelScope !== 'GENERIC_COCO_OBJECT_DETECTION_ONLY' ||
-        !Array.isArray(parsed.frames)
-      ) continue;
+      const validation = validateStoredAnalysisRecord(parsed, entry.name);
+      if (!validation.valid) continue;
       records.push(parsed);
     } catch {
       // Invalid local records are excluded rather than displayed as trusted results.
