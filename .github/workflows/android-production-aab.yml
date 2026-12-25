@@ -123,6 +123,20 @@ jobs:
       - name: Generate production Android project
         run: npx expo prebuild --clean --platform android
 
+      - name: Verify Android app-data backup is disabled
+        shell: bash
+        run: |
+          set -euo pipefail
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          test -s "$MANIFEST"
+          grep -Eq 'android:allowBackup="false"' "$MANIFEST" || {
+            echo "::error::Android Auto Backup is enabled or the privacy setting was not applied by Expo prebuild."
+            grep -n 'allowBackup' "$MANIFEST" || true
+            exit 1
+          }
+          echo "Verified: Android app data is excluded from automatic cloud backup and restore."
+
+
       - name: Install pinned offline object-detection model
         shell: bash
         run: |
