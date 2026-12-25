@@ -24,7 +24,7 @@ Pull request: #24 (Draft; do not merge without owner approval).
 - The original video and sampled PNG frames are copied into app-private document storage.
 - A versioned manifest stores source metadata and SHA-256 hashes for the video and each saved frame.
 - Integrity verification recomputes the source and frame hashes before inference.
-- The evidence store supports listing and deletion. Persisted referee-analysis reports/history are not yet implemented.
+- The evidence store supports listing and deletion. The app also persists generic object-detection observation records locally and exports observation-only PDFs. These are not referee-analysis reports and do not contain a refereeing verdict.
 
 ### Android local computer vision
 
@@ -45,7 +45,7 @@ Pull request: #24 (Draft; do not merge without owner approval).
 - The Reports screen reads only this local history, supports local deletion of a report record, and exports a bilingual-context PDF observation report from the saved data. It does not query Supabase or fetch remote evidence.
 - The Truth Room now lists local evidence and local analysis records only; its case counts, filters, and links no longer depend on remote case metadata.
 - These are generic object-observation reports, not referee-decision reports; no verdict is generated.
-- The workflow analyzes a bounded temporal sample (up to 48 frames), not every source-video frame. It does not infer fouls, handball, penalties, goals, violent conduct, DOGSO, ball-out, or offside.
+- The workflow analyzes a bounded temporal sample (up to 48 frames), not every source-video frame. Sparse-frame tracklets are heuristic associations, not continuous tracking or player identities. It does not infer fouls, handball, penalties, goals, violent conduct, DOGSO, ball-out, or offside.
 
 ### Privacy boundary
 
@@ -120,3 +120,20 @@ A separate development branch, `feat/nova-ref-decision-evidence-foundation`, now
 - A detailed decision-engine specification at `docs/REFEREE_DECISION_ENGINE_SPEC.md`.
 
 This is a tested-design foundation only once CI passes. It does not add football-specific models, full-video tracking, IFAB interpretation, calibrated offside measurements, or professional decision accuracy. Do not merge this branch or PR without owner approval.
+
+
+## Current PR #27 verification snapshot (2026-12-25)
+
+- Branch: `feat/nova-ref-zero-friction-local-intake`; head commit: `edec5cd2843b25daca0294f43027e8eee105b4b2`.
+- PR #27 remains open and Draft. Its CI quality run `51761270041` and Android production run `51761270075` completed successfully.
+- The Android workflow completed Release APK/AAB builds, signature verification, and the mandatory in-place emulator upgrade test without uninstalling the previous app.
+- Artifact `nova-ref-android-production-aab` (ID `17838559711`) was created on 2026-12-25 and expires 2027-01-24. This CI result is not physical-device validation.
+- The PR adds bounded sampling (up to 48 frames), local auto-save, sparse generic-detection tracklets, and per-run timing summaries. It does not add exhaustive video decoding, stable player identity, calibrated tracking, football-specific incident detection, or a referee verdict.
+- The current detector remains EfficientDet-Lite0 INT8 COCO on Android only. iOS inference and real-device/offline/thermal/long-video validation remain open.
+- Do not merge PR #27 without explicit owner approval.
+
+## Performance metric definition
+
+- `sampledInferenceFps` is the number of sampled frames divided by the sum of measured native inference durations. It excludes evidence verification, model initialization, storage, and other pipeline work.
+- `pipelineElapsedMs` is a separate end-to-end elapsed measurement captured by the Analysis Room before local analysis persistence. It must not be used as the denominator for inference FPS.
+- Neither measurement indicates detection accuracy or professional refereeing capability.
