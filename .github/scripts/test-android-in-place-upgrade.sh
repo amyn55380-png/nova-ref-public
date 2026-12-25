@@ -13,7 +13,7 @@ echo "Installing previous signed NOVA REF release."
 adb install "$PREVIOUS_APK"
 adb shell monkey -p "$PACKAGE" 1 >/dev/null
 
-echo "Enabling root shell on disposable CI emulator to verify CE/DE directories."
+echo "Enabling root shell on disposable CI emulator to verify CE/DE data."
 adb root >/dev/null
 adb wait-for-device
 
@@ -33,6 +33,23 @@ get_user_data_inodes() {
 DATA_INODES_BEFORE="$(get_user_data_inodes)"
 echo "Existing app data inodes before update (CE DE): $DATA_INODES_BEFORE"
 
+# Create a real app-owned sentinel in CE storage. Directory inode equality
+# alone does not prove that app-private file contents survived an update.
+PACKAGE_STATE="$(adb shell dumpsys package "$PACKAGE" | tr -d '\r')"
+APP_UID="$(printf '%s\n' "$PACKAGE_STATE" | sed -nE 's/.*userId=([0-9]+).*/\1/p' | head -n 1)"
+if ! [[ "$APP_UID" =~ ^[0-9]+$ ]]; then
+  echo "ERROR: Could not determine installed app UID for the CE sentinel." >&2
+  exit 1
+fi
+SENTINEL="/data/user/0/$PACKAGE/files/.nova-ref-in-place-upgrade-check"
+SENTINEL_CONTENT="NOVA-REF-UPGRADE-PRESERVATION-$NOVA_REF_VERSION_CODE"
+adb shell "mkdir -p /data/user/0/$PACKAGE/files && printf '%s' '$SENTINEL_CONTENT' > '$SENTINEL' && chown $APP_UID:$APP_UID '$SENTINEL' && chmod 600 '$SENTINEL'"
+SENTINEL_HASH_BEFORE="$(adb shell "sha256sum '$SENTINEL'" | awk '{print $1}' | tr -d '\r')"
+if ! [[ "$SENTINEL_HASH_BEFORE" =~ ^[a-fA-F0-9]{64}$ ]]; then
+  echo "ERROR: Could not verify the pre-update CE sentinel hash." >&2
+  exit 1
+fi
+
 echo "Applying new release with adb install -r; no uninstall or data-clear is performed."
 adb install -r "$NEW_APK"
 
@@ -50,6 +67,12 @@ echo "App data inodes after update (CE DE): $DATA_INODES_AFTER"
   exit 1
 }
 
+SENTINEL_HASH_AFTER="$(adb shell "sha256sum '$SENTINEL'" | awk '{print $1}' | tr -d '\r')"
+[ "$SENTINEL_HASH_AFTER" = "$SENTINEL_HASH_BEFORE" ] || {
+  echo "ERROR: App-private CE sentinel content did not survive the in-place update." >&2
+  exit 1
+}
+
 adb shell pm path "$PACKAGE"
 adb shell monkey -p "$PACKAGE" 1 >/dev/null
-echo "In-place update test passed: same package, unchanged CE/DE app-data inodes, verified original signing certificate, higher versionCode, and successful launch."
+echo "In-place update test passed: same package, unchanged CE/DE app-data inodes, preserved app-owned CE sentinel hash, verified original signing certificate, higher versionCode, and successful launch."
