@@ -59,6 +59,9 @@ test("Analysis Room invokes the real bridge and labels generic detection separat
   assert.match(screen, /sports ball/);
   assert.match(screen, /INSUFFICIENT_EVIDENCE/);
   assert.match(screen, /sourceFrameSha256/);
+  assert.match(screen, /buildTemporalTracklets\(completed\.map/);
+  assert.match(screen, /summarizeFramePerformance/);
+  assert.match(screen, /performanceSummary\.p95InferenceMs/);
 });
 
 test("Android builds download and verify the exact model before packaging", () => {
@@ -98,6 +101,8 @@ test("completed local detections are persisted with source and frame provenance"
   assert.match(localStore, /sourceFrameSha256|sha256/);
   assert.match(localStore, /timestampBasis/);
   assert.match(localStore, /inferenceMs/);
+  assert.match(localStore, /performance\?:/);
+  assert.match(localStore, /SAMPLED_LOCAL_ANDROID_INFERENCE_ONLY/);
   assert.match(localStore, /REFEREE_MODEL_NOT_VALIDATED/);
   assert.match(localStore, /refereeDecisionIssued: false/);
 });
