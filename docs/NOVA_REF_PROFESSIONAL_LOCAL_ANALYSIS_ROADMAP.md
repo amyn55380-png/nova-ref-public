@@ -137,3 +137,7 @@ This is a tested-design foundation only once CI passes. It does not add football
 - `sampledInferenceFps` is the number of sampled frames divided by the sum of measured native inference durations. It excludes evidence verification, model initialization, storage, and other pipeline work.
 - `pipelineElapsedMs` is a separate end-to-end elapsed measurement captured by the Analysis Room before local analysis persistence. It must not be used as the denominator for inference FPS.
 - Neither measurement indicates detection accuracy or professional refereeing capability.
+
+## CI validation routing update — 2026-12-25
+
+The repository quality workflow now runs for pull requests targeting any branch. This enables validation of stacked local-evidence changes before merge; a successful workflow run validates code checks only and does not establish on-device video-analysis accuracy.
