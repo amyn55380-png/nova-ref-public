@@ -25,3 +25,12 @@ test('does not claim identity or a referee verdict',()=>{
  assert.match(r.limitations.join(' '),/not player or referee identities/);
  assert.match(r.limitations.join(' '),/do not establish contact/);
 });
+
+test('rejects boxes outside normalized image coordinates and invalid confidence',()=>{
+ assert.throws(()=>buildTemporalTracklets([frame(1,1,[{...det('person',.95),width:.1}])]),/INVALID_GENERIC_DETECTION/);
+ assert.throws(()=>buildTemporalTracklets([frame(1,1,[{...det('person',.1),score:1.1}])]),/INVALID_GENERIC_DETECTION/);
+});
+test('rejects invalid tracker thresholds and missing frame provenance',()=>{
+ assert.throws(()=>buildTemporalTracklets([], {maxGapSeconds:0}),/INVALID_TRACKING_OPTIONS/);
+ assert.throws(()=>buildTemporalTracklets([{index:0,timestampSeconds:1,detections:[]}]),/INVALID_TEMPORAL_FRAME/);
+});
