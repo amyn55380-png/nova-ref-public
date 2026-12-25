@@ -20,7 +20,7 @@ Pull request: #24 (Draft; do not merge without owner approval).
 
 - User selects a video directly from the phone; match/league selection is not required.
 - The app previews the selected video with Expo Video.
-- It currently extracts a bounded sample of up to six requested timestamps, not every frame and not a complete event timeline.
+- The intake now extracts a bounded, evenly-spaced sample of up to 48 timestamps across the complete clip in sequential batches of six. This improves temporal coverage but is not exhaustive frame-by-frame decoding and can miss brief events between samples.
 - The original video and sampled PNG frames are copied into app-private document storage.
 - A versioned manifest stores source metadata and SHA-256 hashes for the video and each saved frame.
 - Integrity verification recomputes the source and frame hashes before inference.
@@ -45,7 +45,7 @@ Pull request: #24 (Draft; do not merge without owner approval).
 - The Reports screen reads only this local history, supports local deletion of a report record, and exports a bilingual-context PDF observation report from the saved data. It does not query Supabase or fetch remote evidence.
 - The Truth Room now lists local evidence and local analysis records only; its case counts, filters, and links no longer depend on remote case metadata.
 - These are generic object-observation reports, not referee-decision reports; no verdict is generated.
-- The workflow does not analyze every source-video frame. It does not infer fouls, handball, penalties, goals, violent conduct, DOGSO, ball-out, or offside.
+- The workflow analyzes a bounded temporal sample (up to 48 frames), not every source-video frame. It does not infer fouls, handball, penalties, goals, violent conduct, DOGSO, ball-out, or offside.
 
 ### Privacy boundary
 
