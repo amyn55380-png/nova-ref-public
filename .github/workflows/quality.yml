@@ -6,7 +6,7 @@ on:
   push:
     branches: [main, nova-ref-v2-bootstrap, nova-ref-v4-free-first, feat/nova-ref-professional-workspace, feat/nova-ref-guided-incident-review, feat/nova-ref-zero-friction-local-intake]
   pull_request:
-    branches: [main, migration/v5-local-evidence]
+    branches: [main, migration/v5-local-evidence, feat/nova-ref-guided-incident-review]
   workflow_dispatch:
 jobs:
   quality:
