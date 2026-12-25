@@ -43,6 +43,10 @@ assert.ok(localRoom.includes('INCIDENT_OPTIONS'), 'Analysis Room must offer guid
 assert.ok(localRoom.includes('OFFSIDE_GEOMETRY_NOT_VERIFIABLE'), 'Offside review must expose unverified geometry.');
 assert.ok(localRoom.includes('NO AUTOMATED VERDICT'), 'Incident intake must never imply an automated referee verdict.');
 assert.ok(localRoom.includes('specializedModelValidated:false'), 'The UI must fail closed until an incident-specific model is validated.');
+assert.ok(localRoom.includes('autoRunAttemptedRef'), 'New local evidence must be scanned automatically once.');
+assert.ok(localRoom.includes('runPipelineRef.current=runAutomaticLocalPipeline'), 'Automatic scan must use the same guarded local pipeline as manual retry.');
+assert.ok(localRoom.includes('listLocalAnalyses()'), 'Existing local analysis records must prevent duplicate automatic scans.');
+assert.ok(localRoom.includes('if(visionBusy)return'), 'Evidence selection must be locked while a scan is active.');
 
 
 // Legacy case details may show metadata and historical results, but may not fetch media or start cloud AI.
