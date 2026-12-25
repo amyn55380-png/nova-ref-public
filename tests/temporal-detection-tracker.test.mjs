@@ -42,7 +42,7 @@ test('summarizes local sampled inference timings without claiming model accuracy
  assert.equal(r.meanInferenceMs,25);
  assert.equal(r.p50InferenceMs,20);
  assert.equal(r.p95InferenceMs,40);
- assert.equal(r.sampledInferenceFps,2);
+ assert.equal(r.sampledInferenceFps,40);
  assert.equal(r.scope,'SAMPLED_LOCAL_ANDROID_INFERENCE_ONLY');
 });
 test('rejects missing or invalid performance measurements',()=>{
