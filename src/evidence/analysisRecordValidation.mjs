@@ -66,7 +66,7 @@ function failure(error) {
 export function validateStoredAnalysisRecord(record, expectedFileName) {
   if (!record || typeof record !== 'object') return failure('STORED_RECORD_INVALID');
   if (record.schemaVersion !== 1) return failure('STORED_RECORD_SCHEMA_UNSUPPORTED');
-  if (!/^analysis-[a-z0-9-]+\\.json$/.test(expectedFileName ?? '') ||
+  if (!/^analysis-[a-z0-9-]+\.json$/.test(expectedFileName ?? '') ||
       record.id !== expectedFileName) return failure('STORED_RECORD_ID_MISMATCH');
   if (!/^case-[a-z0-9-]+$/.test(record.evidenceId ?? '')) return failure('INVALID_EVIDENCE_ID');
   if (!/^([a-f0-9]{64})$/i.test(record.sourceVideoSha256 ?? '')) return failure('INVALID_SOURCE_VIDEO_SHA256');
@@ -94,7 +94,7 @@ export function validateStoredAnalysisRecord(record, expectedFileName) {
     if (!frame || typeof frame !== 'object' || frame.index !== index + 1) {
       return failure('INVALID_STORED_FRAME_INDEX');
     }
-    if (!/^frame-\\d{2,}\\.png$/.test(frame.imageFileName ?? '') || names.has(frame.imageFileName)) {
+    if (!/^frame-\d{2,}\.png$/.test(frame.imageFileName ?? '') || names.has(frame.imageFileName)) {
       return failure('INVALID_STORED_FRAME_FILENAME');
     }
     names.add(frame.imageFileName);
