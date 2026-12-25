@@ -13,5 +13,5 @@ class NovaRefVisionSmokeTestRunner : AndroidJUnitRunner() {
     cl: ClassLoader,
     className: String,
     context: Context
-  ): Application = Application()
+  ): Application = super.newApplication(cl, Application::class.java.name, context)
 }
