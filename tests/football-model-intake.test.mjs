@@ -37,3 +37,18 @@ test("candidate cannot be promoted while license conflict or security review is 
   assert.ok(manifest.requiredBeforeApproval.some((item) => item.includes("no-secrets isolated environment")));
   assert.equal(manifest.productionApproval, "NOT_APPROVED");
 });
+
+test("MIT FootAndBall candidate is research-only until weights and Android gates are cleared", () => {
+  const candidate = manifest.additionalCandidates.find((item) => item.id === "jac99-footandball-2020");
+  assert.ok(candidate, "FootAndBall candidate must be tracked");
+  assert.equal(candidate.declaredCodeLicense, "MIT");
+  assert.equal(candidate.weightsBytes, 825503);
+  assert.equal(candidate.weightsSha256, null);
+  assert.deepEqual(candidate.declaredClasses, ["Ball", "Player"]);
+  assert.equal(candidate.trainingDataRights, "NOT_VERIFIED");
+  assert.equal(candidate.androidRuntime, null);
+  assert.equal(candidate.approval, "NOT_APPROVED");
+  assert.equal(candidate.status, "RESEARCH_CANDIDATE_ONLY");
+  assert.ok(candidate.blockers.some((item) => item.includes("checkpoint")));
+  assert.ok(candidate.blockers.some((item) => item.includes("referees")));
+});
