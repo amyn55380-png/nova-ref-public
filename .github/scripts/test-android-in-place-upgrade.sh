@@ -38,7 +38,7 @@ echo "Existing app data inodes before update (CE DE): $DATA_INODES_BEFORE"
 # Query Package Manager's stable UID listing instead of parsing the
 # human-oriented dumpsys package output, whose userId field varies by Android
 # release and package state.
-APP_UID="$(adb shell pm list packages -U "$PACKAGE" | tr -d '\r' | sed -nE "s/^package:$PACKAGE uid:([0-9]+)$/\\1/p" | head -n 1)"
+APP_UID="$(adb shell pm list packages -U "$PACKAGE" | tr -d '\r' | awk -v package_name="$PACKAGE" '$1 == "package:" package_name { for (i = 2; i <= NF; i++) if ($i ~ /^uid:[0-9]+$/) { sub(/^uid:/, "", $i); print $i; exit } }')"
 if ! [[ "$APP_UID" =~ ^[0-9]+$ ]]; then
   echo "ERROR: Could not determine installed app UID for the CE sentinel." >&2
   echo "Package Manager UID listing:" >&2
