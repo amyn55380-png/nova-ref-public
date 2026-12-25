@@ -59,7 +59,7 @@
     {
       "id": "jac99-footandball-2020",
       "source": "https://github.com/jac99/FootAndBall",
-      "sourceRevision": "master (revision not pinned in this intake)",
+      "sourceRevision": "01261092a93de55026745e532a2e12188ad86801",
       "declaredCodeLicense": "MIT",
       "weightsArtifact": "models/model_20201019_1416_final.pth",
       "weightsBytes": 825503,
@@ -70,8 +70,8 @@
         "Player"
       ],
       "scope": "OBJECT_DETECTION_ONLY",
-      "androidRuntime": null,
-      "conversionToolchain": null,
+      "androidRuntime": "ONNX_RUNTIME_ANDROID_POC_ONLY",
+      "conversionToolchain": "PyTorch eval-mode export to ONNX; static input 1x3x368x640; ONNX Runtime Android CPU first; XNNPACK benchmark only if supported by selected AAR",
       "dependencyLicenseAudit": "NOT_VERIFIED",
       "trainingDataRights": "NOT_VERIFIED",
       "heldOutBenchmark": "NOT_RUN",
@@ -81,11 +81,48 @@
         "MIT license is verified for repository code; separate license and redistribution rights for the pretrained weights are not explicitly established",
         "Training data includes ISSIA-CNR Soccer and SoccerPlayerDetection; dataset licenses and rights to redistribute derived weights require independent verification",
         "The detector recognizes ball and players only; it does not detect referees or issue referee decisions",
-        "PyTorch checkpoint has not been exported to ONNX, LiteRT, or TFLite",
         "No Android integration, parity, offline, latency, memory, thermal, battery, or crash testing",
-        "Published work dates to 2020 and requires fresh validation on current broadcast and phone-recorded footage"
+        "Published work dates to 2020 and requires fresh validation on current broadcast and phone-recorded footage",
+        "Exact checkpoint bytes have not been acquired and hashed; never infer SHA-256 from Git blob SHA",
+        "Checkpoint remains an untrusted pickle-based file; secure weights-only loading in a disposable no-secrets environment is mandatory",
+        "ONNX export with this architecture has not been executed; bilinear FPN resize and static-shape graph compatibility must be verified",
+        "No parity report or Android runtime test exists",
+        "No legal permission for weights/dataset-derived weights confirmed"
       ],
-      "approval": "NOT_APPROVED"
+      "approval": "NOT_APPROVED",
+      "sourceRevisionDate": "2023-07-05",
+      "inputContract": {
+        "tensor": "NCHW float32",
+        "shape": [
+          1,
+          3,
+          368,
+          640
+        ],
+        "color": "RGB",
+        "resize": "Aspect-preserving letterbox to 640x368; exact pad/scale metadata retained for inverse coordinate mapping",
+        "normalization": "ImageNet mean [0.485,0.456,0.406], std [0.229,0.224,0.225]",
+        "inputDimensionsMustBeDivisibleBy": 16
+      },
+      "outputContract": [
+        {
+          "name": "player_bbox",
+          "shape": "[1,23,40,4]",
+          "meaning": "player box offsets and normalized width/height regression values"
+        },
+        {
+          "name": "player_confidence",
+          "shape": "[1,23,40,2]",
+          "meaning": "background/player softmax confidence map"
+        },
+        {
+          "name": "ball_confidence",
+          "shape": "[1,92,160,2]",
+          "meaning": "background/ball softmax confidence map"
+        }
+      ],
+      "postprocessContract": "Keep model forward output as three raw tensors; implement deterministic, separately tested local postprocessing (thresholding, local maxima, top-k, coordinate decode, inverse letterbox) on-device. Do not export PyTorch detect/NMS branch.",
+      "conversionStatus": "NOT_RUN_NO_CHECKPOINT_HASH"
     }
   ]
 }
