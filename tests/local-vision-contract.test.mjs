@@ -81,7 +81,12 @@ test("one-tap local pipeline verifies evidence before running any on-device infe
   assert.match(screen, /runAutomaticLocalPipeline/);
   assert.match(screen, /RUN LOCAL ANALYSIS/);
   assert.match(screen, /لا يشمل ذلك كل إطارات الفيديو/);
-  const intake = readFileSync(new URL("../app/(tabs)/case.tsx", import.meta.url), "utf8");\n  assert.match(intake, /maxSampleFrames = 48/);\n  assert.match(intake, /batchSize = 6/);\n  assert.match(intake, /FRAME_SAMPLE_INCOMPLETE/);\n  assert.match(intake, /frameProgress/);\n  assert.match(intake, /duration \* \(index \+ 0\.5\) \/ sampleCount/);
+  const intake = readFileSync(new URL("../app/(tabs)/case.tsx", import.meta.url), "utf8");
+  assert.match(intake, /maxSampleFrames = 48/);
+  assert.match(intake, /batchSize = 6/);
+  assert.match(intake, /FRAME_SAMPLE_INCOMPLETE/);
+  assert.match(intake, /frameProgress/);
+  assert.match(intake, /duration \\* \\(index \\+ 0\\.5\\) \\/ sampleCount/);
   assert.match(screen, /REFEREE_MODEL_NOT_VALIDATED/);
 });
 
