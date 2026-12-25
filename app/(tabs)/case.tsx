@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'expo-router';
+import { Link, useRouter } from 'expo-router';
 import { Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
@@ -36,6 +36,7 @@ function formatTimestamp(seconds: number) {
 }
 
 export default function NewCaseScreen() {
+  const router = useRouter();
   const [asset, setAsset] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [pickerBusy, setPickerBusy] = useState(false);
   const [playerError, setPlayerError] = useState('');
@@ -203,6 +204,7 @@ export default function NewCaseScreen() {
       });
       await refreshSavedCases();
       setSaveMessage(`تم حفظ نسخة محلية والتحقق من بصمة SHA-256 · ${saved.id}`);
+      router.push('/(tabs)/analysis');
     } catch (error) {
       setSaveMessage(error instanceof Error ? error.message : 'تعذر حفظ الأدلة على هذا الجهاز.');
     } finally {
