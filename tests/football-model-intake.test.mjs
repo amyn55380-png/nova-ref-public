@@ -22,7 +22,7 @@ test("candidate intake does not silently replace the current generic detector", 
   assert.equal(manifest.currentProductionModel.refereeDecisionModel, false);
   assert.match(nativeModule, /mediapipe-efficientdet-lite0-int8-coco-v1/);
   assert.match(nativeModule, /GENERIC_COCO_OBJECT_DETECTION_ONLY/);
-  assert.match(nativeModule, /refereeDecisionModel\\" to false/);
+  assert.match(nativeModule, /refereeDecisionModel" to false/);
 });
 
 test("candidate intake preserves local-only media policy and forbids runtime downloads", () => {
