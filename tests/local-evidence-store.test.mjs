@@ -64,3 +64,12 @@ test("the screen exposes save, integrity verification and local deletion", () =>
 test("the local evidence store contains no network upload or remote AI call", () => {
   assert.doesNotMatch(store, /fetch\s*\(|\.upload\s*\(|supabase|gemini/i);
 });
+
+test("evidence verification fails closed on incomplete or malformed frame manifests", () => {
+  assert.match(store, /sample\.imageFilesPersisted !== true/);
+  assert.match(store, /sample\.count !== sample\.frames\.length/);
+  assert.match(store, /frame\.index !== index \+ 1/);
+  assert.match(store, /frame\.timestampSeconds < 0/);
+  assert.match(store, /frame-\\d\{2,\}\\.png/);
+  assert.match(store, /Corrupt manifests, invalid paths, and inaccessible files are never trusted/);
+});
