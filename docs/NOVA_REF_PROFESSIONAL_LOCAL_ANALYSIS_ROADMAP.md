@@ -140,4 +140,4 @@ This is a tested-design foundation only once CI passes. It does not add football
 
 ## CI validation routing update — 2026-12-25
 
-The repository quality workflow now runs for pull requests targeting any branch. This enables validation of stacked local-evidence changes before merge; a successful workflow run validates code checks only and does not establish on-device video-analysis accuracy.
+The repository quality workflow now runs for pull requests targeting any branch. The stacked feature base branch was updated with the same trigger so existing local-evidence pull requests can receive CI validation. A successful workflow run validates code checks only and does not establish on-device video-analysis accuracy.
