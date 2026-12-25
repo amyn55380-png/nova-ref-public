@@ -69,3 +69,63 @@ test('rejects empty and over-limit frame collections', () => {
   }));
   assert.equal(validateAnalysisProvenance(tooMany).error, 'INVALID_ANALYSIS_FRAME_COUNT');
 });
+
+
+const storedRecord = () => ({
+  schemaVersion: 1,
+  id: 'analysis-123-abc.json',
+  evidenceId: 'case-123-abc',
+  createdAt: '2026-12-26T10:00:00.000Z',
+  status: 'OBJECT_DETECTION_COMPLETED',
+  decisionStatus: 'REFEREE_MODEL_NOT_VALIDATED',
+  modelId: 'efficientdet-lite0-int8-coco-v1',
+  modelScope: 'GENERIC_COCO_OBJECT_DETECTION_ONLY',
+  refereeDecisionIssued: false,
+  sourceVideoSha256: hash,
+  frameCount: 1,
+  detectionCount: 1,
+  frames: [{
+    index: 1,
+    imageFileName: 'frame-01.png',
+    timestampSeconds: 2.5,
+    timestampBasis: 'requested',
+    sha256: hash,
+    imageWidth: 640,
+    imageHeight: 360,
+    inferenceMs: 12.4,
+    detections: [{ label: 'person', score: 0.9, x: 0.1, y: 0.2, width: 0.2, height: 0.5 }],
+  }],
+  failureCode: null,
+  limitations: ['Generic observations only; no referee decision.'],
+});
+
+test('accepts a structurally valid saved local observation record', async () => {
+  const { validateStoredAnalysisRecord } = await import('../src/evidence/analysisRecordValidation.mjs');
+  assert.deepEqual(validateStoredAnalysisRecord(storedRecord(), 'analysis-123-abc.json'), { valid: true, error: null });
+});
+
+test('rejects tampered saved record identity, verdict fields, frame hashes and counts', async () => {
+  const { validateStoredAnalysisRecord } = await import('../src/evidence/analysisRecordValidation.mjs');
+  const wrongId = storedRecord();
+  wrongId.id = 'analysis-other.json';
+  assert.equal(validateStoredAnalysisRecord(wrongId, 'analysis-123-abc.json').error, 'STORED_RECORD_ID_MISMATCH');
+
+  const verdict = storedRecord();
+  verdict.refereeDecisionIssued = true;
+  assert.equal(validateStoredAnalysisRecord(verdict, 'analysis-123-abc.json').error, 'UNSAFE_OR_UNKNOWN_DECISION_PROVENANCE');
+
+  const frameHash = storedRecord();
+  frameHash.frames[0].sha256 = 'bad';
+  assert.equal(validateStoredAnalysisRecord(frameHash, 'analysis-123-abc.json').error, 'INVALID_STORED_FRAME_SHA256');
+
+  const count = storedRecord();
+  count.detectionCount = 7;
+  assert.equal(validateStoredAnalysisRecord(count, 'analysis-123-abc.json').error, 'STORED_DETECTION_COUNT_MISMATCH');
+});
+
+test('rejects unsupported labels and invalid normalized boxes in saved records', async () => {
+  const { validateStoredAnalysisRecord } = await import('../src/evidence/analysisRecordValidation.mjs');
+  const record = storedRecord();
+  record.frames[0].detections[0].label = 'offside';
+  assert.equal(validateStoredAnalysisRecord(record, 'analysis-123-abc.json').error, 'INVALID_STORED_DETECTION');
+});
