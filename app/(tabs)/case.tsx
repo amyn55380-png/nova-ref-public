@@ -40,7 +40,7 @@ export default function NewCaseScreen() {
   const [pickerBusy, setPickerBusy] = useState(false);
   const [playerError, setPlayerError] = useState('');
   const [frames, setFrames] = useState<VideoThumbnail[]>([]);
-  const [frameStatus, setFrameStatus] = useState<'idle' | 'extracting' | 'ready' | 'error'>('idle');
+  const [frameStatus, setFrameStatus] = useState<'idle' | 'extracting' | 'ready' | 'partial' | 'error'>('idle');
   const [frameError, setFrameError] = useState('');
   const [frameProgress, setFrameProgress] = useState({ completed: 0, total: 0 });
   const [savedCases, setSavedCases] = useState<SavedEvidenceSummary[]>([]);
@@ -105,13 +105,13 @@ export default function NewCaseScreen() {
           if (!active) return;
           collected.push(...generated);
           setFrames([...collected]);
-          setFrameProgress({ completed: Math.min(offset + generated.length, sampleCount), total: sampleCount });
+          setFrameProgress({ completed: collected.length, total: sampleCount });
         }
         if (!active) return;
-        setFrameStatus(collected.length ? 'ready' : 'error');
+        setFrameStatus(!collected.length ? 'error' : collected.length < sampleCount ? 'partial' : 'ready');
         if (!collected.length) setFrameError('لم يُرجع الجهاز أي إطارات لهذا الفيديو.');
         else if (collected.length < sampleCount) {
-          setFrameError(`اكتمل استخراج جزئي: ${collected.length} من ${sampleCount} إطارًا. لن نعتبر العينة كاملة.`);
+          setFrameError(`اكتمل استخراج جزئي: ${collected.length} من ${sampleCount} إطارًا. لن نعتبر العينة كاملة ولن نبدأ التحليل.`);
         }
       } catch (error) {
         if (!active) return;
@@ -381,12 +381,12 @@ export default function NewCaseScreen() {
         <View style={panel}>
           <Text style={{ color: C.white, fontWeight: '900' }}>إطارات الدليل / Evidence frames</Text>
           <Text style={{ color: C.muted, fontSize: 12, lineHeight: 19 }}>
-            يستخرج الجهاز حتى ست صور معاينة من أوقات موزعة على مدة الفيديو. هذه عينة أولية وليست مسحًا لكل إطار ولا تحدد لحظة المخالفة.
+            يستخرج الجهاز حتى 48 إطار معاينة على دفعات من 6 إطارات موزعة على مدة الفيديو. في المقاطع الأطول من 96 ثانية تصبح الفواصل أوسع بسبب الحد الأقصى. هذه عينة أولية وليست مسحًا لكل إطار ولا تحدد لحظة المخالفة.
           </Text>
           {frameStatus === 'extracting' ? (
             <Text style={{ color: C.amber, fontSize: 12 }}>جارٍ استخراج الإطارات محليًا… / Extracting locally…</Text>
           ) : null}
-          {frameStatus === 'ready' ? (
+          {(frameStatus === 'ready' || frameStatus === 'partial') ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
               {frames.map((frame, index) => {
                 const timestamp = typeof frame.actualTime === 'number' ? frame.actualTime : frame.requestedTime;
@@ -409,7 +409,7 @@ export default function NewCaseScreen() {
               })}
             </View>
           ) : null}
-          {frameStatus === 'error' ? (
+          {frameStatus === 'partial' || frameStatus === 'error' ? (
             <Text style={{ color: C.amber, fontSize: 12, lineHeight: 19 }}>
               {frameError || 'تعذر استخراج الإطارات.'}
             </Text>
