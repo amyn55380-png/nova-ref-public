@@ -1,212 +1,520 @@
-import {useEffect,useState} from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import {router} from 'expo-router';
-import {Alert,ScrollView,Text,TextInput,TouchableOpacity,View,ActivityIndicator,Switch} from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'expo-router';
+import { Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import EvidenceVideoPlayer from '../../components/EvidenceVideoPlayer';
-import {supabase} from '@/lib/supabase';
+import { VideoView, useVideoPlayer, type VideoThumbnail } from 'expo-video';
+import { deleteLocalEvidence, listLocalEvidence, saveLocalEvidence, verifyLocalEvidence, type SavedEvidenceSummary } from '../../src/evidence/localEvidenceStore';
 
-type Analysis={video_analysis_status?:string;video_filenames?:string[];video_observations?:{file_name?:string;timestamp:string;observation:string;visibility:string}[];image_analysis_status?:string;image_filenames?:string[];image_observations?:{file_name:string;observation:string;visibility:string}[];evidence_integrity?:{file_name:string;sha256:string;algorithm:string;scope:string}[];analysis_mode?:'official_grounded'|'editorial_preliminary';official_law_status?:string;summary:string;applicable_law:string;facts_assumed:string[];missing_evidence:string[];reasoning:string[];outcome:string;confidence:string;citations:{source_title:string;source_url:string;pinpoint:string;passage_hash:string}[];disclaimer:string};
-const MAX_FILE_BYTES=50*1024*1024;
-const allowedMime=['video/mp4','video/quicktime','image/jpeg','image/png','image/webp'];
-function guessMime(name:string){const ext=name.toLowerCase().split('.').pop();return ext==='mp4'?'video/mp4':ext==='mov'?'video/quicktime':ext==='jpg'||ext==='jpeg'?'image/jpeg':ext==='png'?'image/png':ext==='webp'?'image/webp':''}
-function formatDuration(milliseconds?:number|null){if(milliseconds==null||!Number.isFinite(milliseconds)||milliseconds<0)return 'غير متاح / N/A';const total=Math.floor(milliseconds/1000);return Math.floor(total/60)+':'+String(total%60).padStart(2,'0')}
-function formatBytes(bytes?:number|null){if(bytes==null||!Number.isFinite(bytes)||bytes<0)return 'غير متاح / N/A';return bytes>=1024*1024?(bytes/1024/1024).toFixed(1)+' MB':(bytes/1024).toFixed(0)+' KB'}
-export default function NewCaseScreen(){
- const [title,setTitle]=useState(''),[season,setSeason]=useState('2026/27'),[matchDate,setMatchDate]=useState(''),[incidentType,setIncidentType]=useState('other'),[competition,setCompetition]=useState(''),[minute,setMinute]=useState(''),[context,setContext]=useState(''),[description,setDescription]=useState('');
- const [assets,setAssets]=useState<ImagePicker.ImagePickerAsset[]>([]),[busy,setBusy]=useState(false),[analysis,setAnalysis]=useState<Analysis|null>(null),[evidenceNotice,setEvidenceNotice]=useState(''),[consentToAI,setConsentToAI]=useState(false),[draftReady,setDraftReady]=useState(false);
- const DRAFT_KEY='nova-ref:new-case-draft:v1';
- useEffect(()=>{
-  let active=true;
-  AsyncStorage.getItem(DRAFT_KEY).then(raw=>{
-   if(!active)return;
-   if(raw){
-    try{const draft=JSON.parse(raw);
-     setTitle(typeof draft.title==='string'?draft.title:'');
-     setSeason(typeof draft.season==='string'?draft.season:'2026/27');
-     setMatchDate(typeof draft.matchDate==='string'?draft.matchDate:'');
-     setIncidentType(typeof draft.incidentType==='string'?draft.incidentType:'other');
-     setCompetition(typeof draft.competition==='string'?draft.competition:'');
-     setMinute(typeof draft.minute==='string'?draft.minute:'');
-     setContext(typeof draft.context==='string'?draft.context:'');
-     setDescription(typeof draft.description==='string'?draft.description:'');
-     if(draft.title||draft.description)setEvidenceNotice('استعدنا مسودة الحالة تلقائيًا. أعد اختيار ملفات الفيديو/الصور بعد العودة إلى الشاشة. / Draft restored. Re-select media files after returning to this screen.');
-    }catch{AsyncStorage.removeItem(DRAFT_KEY).catch(()=>{});}
-   }
-   setDraftReady(true);
-  }).catch(()=>setDraftReady(true));
-  return()=>{active=false};
- },[]);
- useEffect(()=>{
-  if(!draftReady)return;
-  AsyncStorage.setItem(DRAFT_KEY,JSON.stringify({title,season,matchDate,incidentType,competition,minute,context,description})).catch(()=>{});
- },[draftReady,title,season,matchDate,incidentType,competition,minute,context,description]);
- const field=(label:string,value:string,set:(v:string)=>void,multiline=false,keyboardType:'default'|'numeric'='default')=><View style={{gap:7}}><Text style={{color:'#DCE6F4',fontWeight:'700'}}>{label}</Text><TextInput value={value} onChangeText={set} keyboardType={keyboardType} multiline={multiline} textAlignVertical={multiline?'top':'center'} placeholderTextColor="#71819A" style={{backgroundColor:'#111B2B',borderColor:'#293A52',borderWidth:1,borderRadius:12,color:'white',padding:13,minHeight:multiline?125:48}}/></View>;
- const chooseEvidence=async()=>{const permission=await ImagePicker.requestMediaLibraryPermissionsAsync();if(!permission.granted){Alert.alert('إذن مطلوب','اسمح بالوصول إلى الصور والفيديوهات التي تختارها لإرفاق أدلة الحالة.');return;}const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images','videos'],allowsMultipleSelection:true,selectionLimit:4,quality:0.8});if(!result.canceled)setAssets(result.assets)};
- const submit=async()=>{
-  if(!supabase)return Alert.alert('الإعداد غير مكتمل','Configure Supabase first.');
-  if(!title.trim()||description.trim().length<30||!season.trim())return Alert.alert('بيانات ناقصة','أدخل عنوان الحالة والموسم ووصفاً لا يقل عن 30 حرفاً.');
-  const validIncidentTypes=['penalty','handball','offside','red_card','foul','goal_review','var','misconduct','other'];if(!validIncidentTypes.includes(incidentType))return Alert.alert('نوع الواقعة غير صحيح','اختر نوعاً من الأنواع المتاحة.');
-  if(minute&&(!Number.isInteger(Number(minute))||Number(minute)<0||Number(minute)>150))return Alert.alert('الدقيقة غير صحيحة','أدخل دقيقة من 0 إلى 150.');if(matchDate){const d=new Date(matchDate+'T00:00:00Z');if(!/^\d{4}-\d{2}-\d{2}$/.test(matchDate)||Number.isNaN(d.getTime())||d.toISOString().slice(0,10)!==matchDate)return Alert.alert('تاريخ المباراة غير صحيح','أدخل التاريخ بصيغة YYYY-MM-DD مثل 2024-03-08.');}
-  const selectedTotalBytes=assets.reduce((sum,asset)=>sum+(asset.fileSize??0),0);if(selectedTotalBytes>MAX_FILE_BYTES)return Alert.alert('حجم الأدلة كبير','الحد الإجمالي للملفات المرسلة للتحليل هو 50 ميجابايت.');
-  setBusy(true);setAnalysis(null);setEvidenceNotice('');
-  try{
-   // Read the persisted session first, refresh it once if it has expired, then
-   // validate the access token with Supabase Auth before creating any database rows.
-   let {data:sessionData,error:sessionError}=await supabase.auth.getSession();
-   let session=sessionData.session;
-   if(!session){
-    const refreshed=await supabase.auth.refreshSession();
-    session=refreshed.data.session;
-    sessionError=refreshed.error;
-   }
-   if(!session?.access_token)throw new Error('AUTH_REQUIRED');
-   const {data:auth,error:authError}=await supabase.auth.getUser(session.access_token);
-   if(authError||!auth.user){
-    if(authError)throw new Error('AUTH_SESSION_INVALID: '+authError.message);
-    throw new Error('AUTH_REQUIRED');
-   }
-   // Do not run a separate Gemini readiness probe here. A probe failure previously returned
-   // before the case and its evidence were saved, which made the user's real upload disappear.
-   // Persist the case and selected evidence first; the actual analysis request will report
-   // provider errors against a durable case that can be retried from its detail screen.
-   const {data:caseRow,error:caseError}=await supabase.from('referee_cases').insert({title:title.trim(),season:season.trim(),incident_type:incidentType,competition:competition.trim()||null,minute:minute?Number(minute):null,match_date:matchDate||null,match_context:context.trim()||null,incident_description:description.trim(),user_id:auth.user.id,created_by:auth.user.id,ai_processing_consent_at:consentToAI?new Date().toISOString():null,ai_processing_consent_version:consentToAI?"nova-ref-google-gemini-evidence-v3":null}).select('id').single();
-   if(caseError)throw caseError;
-   const uploadProblems:string[]=[];let uploaded=0,totalUploadedBytes=0;
-   for(const asset of assets){
-    const filename=(asset.fileName||asset.uri.split('/').pop()||'evidence').replace(/[^a-zA-Z0-9._-]/g,'_').slice(0,100);
-    const mime=asset.mimeType||guessMime(filename);
-    if(!allowedMime.includes(mime)){uploadProblems.push(filename+': نوع الملف غير مدعوم');continue;}
-    try{
-     const response=await fetch(asset.uri);if(!response.ok)throw new Error('تعذر قراءة الملف من الهاتف');
-     const blob=await response.blob();const size=blob.size;
-     if(size<1||size>MAX_FILE_BYTES)throw new Error('حجم الملف غير صالح أو يتجاوز حد 50 ميجابايت');
-     totalUploadedBytes+=size;if(totalUploadedBytes>MAX_FILE_BYTES)throw new Error('تجاوز إجمالي الأدلة حد 50 ميجابايت للتحليل');
-     const path=auth.user.id+'/'+caseRow.id+'/'+Date.now()+'-'+Math.random().toString(36).slice(2)+'-'+filename;
-     const {error:storageError}=await supabase.storage.from('case-evidence').upload(path,blob,{contentType:mime,upsert:false});
-     if(storageError)throw storageError;
-     const {error:recordError}=await supabase.from('case_evidence').insert({case_id:caseRow.id,user_id:auth.user.id,created_by:auth.user.id,storage_path:path,media_type:mime.startsWith('video/')?'video':'image',original_filename:filename,mime_type:mime,file_size_bytes:size,size_bytes:size});
-     if(recordError){await supabase.storage.from('case-evidence').remove([path]);throw recordError;}
-     uploaded++;
-    }catch(e){uploadProblems.push(filename+': '+(e instanceof Error?e.message:'فشل الرفع'))}
-   }
-   let analysisData:any=null,invokeError:any=null,analysisRunStatus:string|null=null;
-    if(consentToAI&&assets.length>0&&!uploadProblems.length){
-     const invoked=await supabase.functions.invoke('analyze-case',{body:{case_id:caseRow.id,consent_to_google_gemini:true,age_confirmed_18_plus:true,professional_use_confirmed:true}});
-     analysisData=invoked.data;invokeError=invoked.error;
-     if(!invokeError&&analysisData?.queued&&analysisData?.run_id){
-      let finalStatus="queued";
-      for(let attempt=0;attempt<30;attempt++){
-       await new Promise(resolve=>setTimeout(resolve,4000));
-       const {data:run,error:runError}=await supabase.from('analysis_runs').select('status,error_code').eq('id',analysisData.run_id).eq('user_id',auth.user.id).maybeSingle();
-       if(runError)break;
-       finalStatus=run?.status??finalStatus;
-       if(finalStatus==='succeeded'){
-        const {data:latest}=await supabase.from('case_analyses').select('result').eq('case_id',caseRow.id).order('created_at',{ascending:false}).limit(1).maybeSingle();
-        if(latest?.result)setAnalysis(latest.result as Analysis);
-        break;
-       }
-       if(finalStatus==='failed')break;
-      }
-      analysisRunStatus=finalStatus;
-      if(finalStatus==='failed')setEvidenceNotice('تعذر إكمال التحليل. افتح سجل الحالة لمعرفة حالة المحاولة وإعادة المحاولة بأمان.');
-      else if(finalStatus!=='succeeded')setEvidenceNotice('تم وضع التحليل في قائمة الانتظار أو ما زال قيد التنفيذ. افتح الحالة لمتابعة حالته؛ لن تُعرض نتيجة قبل اكتمالها.');
-     }else if(!invokeError&&analysisData?.analysis)setAnalysis(analysisData.analysis as Analysis);
+const C = {
+  bg: '#080D18',
+  panel: '#111B2B',
+  line: '#293A52',
+  mint: '#70D6C5',
+  white: '#FFFFFF',
+  muted: '#AAB8CC',
+  amber: '#F2C879',
+};
+
+function formatBytes(bytes?: number | null) {
+  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes <= 0) return 'غير متاح / unavailable';
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function formatDuration(milliseconds?: number | null) {
+  if (typeof milliseconds !== 'number' || !Number.isFinite(milliseconds) || milliseconds < 0) return 'غير متاح / unavailable';
+  const totalSeconds = Math.floor(milliseconds / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+function formatTimestamp(seconds: number) {
+  const safe = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, '0')}`;
+}
+
+export default function NewCaseScreen() {
+  const [asset, setAsset] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [pickerBusy, setPickerBusy] = useState(false);
+  const [playerError, setPlayerError] = useState('');
+  const [frames, setFrames] = useState<VideoThumbnail[]>([]);
+  const [frameStatus, setFrameStatus] = useState<'idle' | 'extracting' | 'ready' | 'error'>('idle');
+  const [frameError, setFrameError] = useState('');
+  const [frameProgress, setFrameProgress] = useState({ completed: 0, total: 0 });
+  const [savedCases, setSavedCases] = useState<SavedEvidenceSummary[]>([]);
+  const [saveBusy, setSaveBusy] = useState(false);
+  const [saveMessage, setSaveMessage] = useState('');
+  const [autoSaveAttemptedUri, setAutoSaveAttemptedUri] = useState<string | null>(null);
+  const player = useVideoPlayer(null);
+
+  const refreshSavedCases = useCallback(async () => {
+    try {
+      setSavedCases(await listLocalEvidence());
+    } catch (error) {
+      setSaveMessage(error instanceof Error ? error.message : 'تعذر قراءة سجل الأدلة المحلي.');
     }
-    if(!consentToAI)setEvidenceNotice('تم حفظ الحالة ومرفقاتها دون إرسال وصفها إلى خدمة ذكاء اصطناعي؛ لم يتم منح موافقة الإرسال الخارجي.');
-    else if(uploadProblems.length)setEvidenceNotice('لم نرسل الحالة للتحليل حتى لا نحلل مجموعة أدلة ناقصة. أصلح رفع المرفقات ثم أعد إنشاء الحالة: '+uploadProblems.join('؛ '));
-    else if(!assets.length)setEvidenceNotice('تم حفظ الحالة دون تشغيل الذكاء الاصطناعي؛ أرفق صورة أو فيديو مدعومًا لبدء التحليل. / Case saved without AI analysis. Attach at least one supported image or video to start analysis.');
-    else if(invokeError)setEvidenceNotice('تعذر إرسال مهمة التحليل: '+invokeError.message);
-    else if(analysisData?.queued&&analysisRunStatus==='succeeded')setEvidenceNotice('اكتمل التحليل وحُفظ التقرير في سجل الحالة.');
-    else if(analysisData?.queued&&analysisRunStatus==='failed')setEvidenceNotice('فشل التحليل. افتح سجل الحالة لمراجعة سبب الفشل وإعادة المحاولة.');
-    else if(analysisData?.queued)setEvidenceNotice('تم تسجيل مهمة التحليل. حالة المهمة محفوظة ويمكن متابعتها من سجل الحالة.');
-    else if(analysisData?.evidence_processed_count>0)setEvidenceNotice('تم تحليل '+analysisData.evidence_processed_count+' ملف/ملفات أدلة. راجع الملاحظات وبصمات سلامة الملفات في التقرير.');
-    else if(uploaded)setEvidenceNotice('تم حفظ '+uploaded+' مرفقاً، لكن الخادم لم يؤكد تحليل أي ملف.');
-    else setEvidenceNotice('لم يتم إرفاق ملفات. التحليل يعتمد على وصف الواقعة النصي فقط.');
-    if(invokeError)Alert.alert('تم حفظ الحالة','تعذر تشغيل التحليل حالياً: '+invokeError.message);
-    await AsyncStorage.removeItem(DRAFT_KEY).catch(()=>{});
-    setTitle('');setCompetition('');setMatchDate('');setMinute('');setContext('');setDescription('');setAssets([]);
-  }catch(e){
-   const message=e instanceof Error?e.message:'Unknown error';
-   if(message==='AUTH_REQUIRED'||message.startsWith('AUTH_SESSION_INVALID')){
-    Alert.alert('يلزم تسجيل الدخول / Sign in required','انتهت جلسة الدخول أو لم يتم العثور عليها. بيانات الحالة التي أدخلتها ما زالت ظاهرة هنا؛ افتح الحساب وسجّل الدخول ثم ارجع واضغط الحفظ مرة أخرى. / Your entered form is still on this screen. Sign in, return here, and save again.',[
-     {text:'لاحقًا / Later',style:'cancel'},
-     {text:'فتح الحساب / Open account',onPress:()=>router.push('/(tabs)/account')}
-    ]);
-   }else Alert.alert('تعذر حفظ الحالة',message);
-  }
-  finally{setBusy(false)}
- };
- return <ScrollView style={{flex:1,backgroundColor:'#080D18'}} contentContainerStyle={{padding:22,paddingTop:60,paddingBottom:40,gap:18}}>
-  <Text style={{color:'#70D6C5',fontSize:13,letterSpacing:2,fontWeight:'800'}}>CASE INTAKE</Text>
-  <Text style={{color:'white',fontSize:27,fontWeight:'900'}}>تسجيل حالة تحكيمية</Text>
-  <Text style={{color:'#AAB8CC'}}>أدخل الوقائع كما حدثت، وافصل بين المشاهدة والاستنتاج.</Text>
-  <Text style={{color:'#70D6C5',fontSize:11}}>{draftReady?'تُحفظ بيانات النموذج تلقائيًا كمسودة على هذا الهاتف. / Form fields are auto-saved locally.':'جارٍ استعادة المسودة / Restoring draft…'}</Text>
-  {field('عنوان الحالة / Case title',title,setTitle)}
-  {field('الموسم / Season',season,setSeason)}
-  <View style={{gap:9}}>
-   <Text style={{color:'#DCE6F4',fontWeight:'700'}}>نوع الواقعة / Incident type</Text>
-   <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>
-    {([
-     ['penalty','ركلة جزاء / Penalty'],
-     ['handball','لمسة يد / Handball'],
-     ['offside','تسلل / Offside'],
-     ['red_card','بطاقة حمراء / Red card'],
-     ['foul','مخالفة / Foul'],
-     ['goal_review','مراجعة هدف / Goal review'],
-     ['var','مراجعة VAR / VAR review'],
-     ['misconduct','سلوك غير رياضي / Misconduct'],
-     ['other','أخرى / Other']
-    ] as const).map(([value,label])=><TouchableOpacity key={value} onPress={()=>setIncidentType(value)} style={{paddingVertical:10,paddingHorizontal:12,borderRadius:10,borderWidth:1,borderColor:incidentType===value?'#70D6C5':'#293A52',backgroundColor:incidentType===value?'#173A3B':'#111B2B'}}>
-     <Text style={{color:incidentType===value?'#70D6C5':'#DCE6F4',fontWeight:'700',fontSize:12}}>{label}</Text>
-    </TouchableOpacity>)}
-   </View>
-   <Text style={{color:'#8796AD',fontSize:11}}>اختر نوعًا واحدًا من القائمة؛ لا تكتب القيمة يدويًا. / Select one option; manual entry is disabled.</Text>
-  </View>
-  {field('المسابقة / Competition',competition,setCompetition)}
-  {field('تاريخ المباراة / Match date (YYYY-MM-DD) — اختياري، لكنه ضروري لاختيار نسخة IFAB بدقة',matchDate,setMatchDate)}
-  {field('الدقيقة / Match minute',minute,setMinute,false,'numeric')}
-  {field('سياق المباراة / Match context',context,setContext,true)}
-  {field('وصف الواقعة / Incident description',description,setDescription,true)}
-  <View style={{backgroundColor:'#111B2B',borderColor:'#293A52',borderWidth:1,borderRadius:14,padding:14,gap:10}}>
-   <Text style={{color:'white',fontWeight:'800'}}>أدلة الحالة / Case evidence</Text>
-   <Text style={{color:'#AAB8CC',fontSize:12,lineHeight:19}}>يمكن إرفاق حتى 4 صور أو فيديوهات مدعومة. الحد الإجمالي للملفات المرسلة للتحليل 50 ميجابايت. يحلل النظام الصور ومقاطع MP4/MOV المدعومة معًا، ويقارن الزوايا عند إمكان مطابقة الحدث. تُسجل بصمة SHA-256 للملفات التي تمت معالجتها.</Text>
-   <TouchableOpacity onPress={chooseEvidence} disabled={busy} style={{borderWidth:1,borderColor:'#70D6C5',padding:13,borderRadius:10,alignItems:'center'}}><Text style={{color:'#70D6C5',fontWeight:'800'}}>اختيار صور أو فيديو / Choose media</Text></TouchableOpacity>
-   {assets.length>0&&<View style={{gap:9}}>
-    <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}>
-     <Text style={{color:'#70D6C5',fontSize:12,fontWeight:'800'}}>ملخص الأدلة المختارة / SELECTED EVIDENCE</Text>
-     <Text style={{color:'#AAB8CC',fontSize:11}}>{assets.length}/4 ملفات · {formatBytes(assets.reduce((sum,a)=>sum+(a.fileSize??0),0))} / 50 MB</Text>
-    </View>
-    {assets.map((asset,index)=>{const mime=asset.mimeType||guessMime(asset.fileName||asset.uri);const isVideo=mime.startsWith('video/');return <View key={asset.assetId||asset.uri} style={{backgroundColor:'#0B1422',borderColor:'#293A52',borderWidth:1,borderRadius:11,padding:11,gap:5}}>
-     <View style={{flexDirection:'row',alignItems:'center',gap:8}}>
-      <Text style={{color:'#70D6C5',fontWeight:'900'}}>{isVideo?'▶':'▧'}</Text>
-      <Text numberOfLines={1} style={{color:'#FFFFFF',fontWeight:'700',flex:1,fontSize:12}}>{index+1}. {asset.fileName||asset.uri.split('/').pop()}</Text>
-      <Text style={{color:'#AAB8CC',fontSize:10}}>{isVideo?'VIDEO':'IMAGE'}</Text>
-     </View>
-     <Text style={{color:'#AAB8CC',fontSize:11}}>الحجم: {formatBytes(asset.fileSize)} · الأبعاد: {asset.width||'؟'} × {asset.height||'؟'} · النوع: {mime||'غير معروف'}</Text>
-     {isVideo&&<Text style={{color:'#AAB8CC',fontSize:11}}>المدة: {formatDuration(asset.duration)} · لا تعني بيانات الملف أن التحليل اكتمل أو أن التوقيتات دقيقة إطارًا بإطار.</Text>}
-     {isVideo&&<EvidenceVideoPlayer uri={asset.uri} fileName={asset.fileName||'evidence video'} />}
-    </View>})}
-    <Text style={{color:'#F2C879',fontSize:11,lineHeight:18}}>يمكن تشغيل الفيديو ومراجعته باستخدام أدوات المشغل، بما فيها التقديم والإيقاف والملء الكامل للشاشة. لا تتوفر حتى الآن مراجعة إطارًا بإطار أو قصّ المقطع؛ ولا يعني تشغيل الفيديو أن التحليل قد اكتمل.</Text>
-   </View>}
-  </View>
-  <View style={{backgroundColor:'#111B2B',borderRadius:12,padding:13,flexDirection:'row',alignItems:'center',gap:10}}><Switch value={consentToAI} onValueChange={setConsentToAI} trackColor={{false:'#42516A',true:'#70D6C5'}} thumbColor={consentToAI?'#08111D':'#DCE6F4'}/><Text style={{color:'#DCE6F4',flex:1,fontSize:12,lineHeight:19}}>أؤكد أن عمري 18 عاماً أو أكثر وأنني أستخدم NOVA REF لأغراض مهنية أو تجارية في تحليل التحكيم، وليس لاستخدام استهلاكي عام. وأوافق صراحةً على إرسال وصف الحالة والملفات المختارة إلى Google Gemini. تنبيه خصوصية: عند استخدام Gemini API المجاني، قد تستخدم Google المدخلات والمخرجات لتحسين منتجاتها، وقد يراجعها أشخاص. لا ترسل بيانات شخصية أو سرية أو لقطات لا تملك حق استخدامها. حفظ الملفات الأصلية في مساحة NOVA REF الخاصة لا يمنع Google من معالجة النسخة المرسلة. / I confirm I am 18 or older and use NOVA REF for professional or business refereeing analysis, not general consumer use. I explicitly consent to sending this case description and selected media to Google Gemini. Privacy notice: on the unpaid Gemini API tier, Google may use inputs and outputs to improve products and human reviewers may process them. Do not submit personal or confidential data or footage you do not have rights to use. Private NOVA REF storage does not prevent Google from processing the copy sent to Gemini.</Text></View>
-  <TouchableOpacity onPress={submit} disabled={busy} style={{backgroundColor:'#70D6C5',padding:16,borderRadius:13,alignItems:'center'}}>{busy?<ActivityIndicator color="#08111D"/>:<Text style={{color:'#08111D',fontWeight:'900'}}>حفظ وإرسال للتحليل / Save & analyze</Text>}</TouchableOpacity>
-  {!!evidenceNotice&&<Text style={{color:'#F2C879',lineHeight:21}}>{evidenceNotice}</Text>}
-  {analysis&&<View style={{backgroundColor:'#111B2B',borderColor:'#31445F',borderWidth:1,borderRadius:16,padding:16,gap:11}}>
-   <Text style={{color:'#70D6C5',fontWeight:'900',fontSize:17}}>نتيجة التحليل الاستشاري / Advisory analysis</Text>
-   <Text style={{color:analysis.analysis_mode==='editorial_preliminary'?'#F2C879':'#70D6C5',fontWeight:'800'}}>{analysis.analysis_mode==='editorial_preliminary'?'تحليل تحريري أولي — ليس مرجعاً قانونياً رسمياً / Preliminary editorial analysis — not official law':'تحليل بمقاطع قانونية رسمية موثقة / Verified official-law analysis'}</Text>
-   <Text style={{color:'white',fontWeight:'800'}}>الملخص / Summary</Text><Text style={{color:'#DCE6F4',lineHeight:22}}>{analysis.summary}</Text>
-   <Text style={{color:'white',fontWeight:'800'}}>المرجع القانوني / Applicable law</Text><Text style={{color:'#DCE6F4',lineHeight:22}}>{analysis.applicable_law}</Text>
-   {!!analysis.video_observations?.length&&<><Text style={{color:'white',fontWeight:'800'}}>ملاحظات الفيديو والطوابع الزمنية / Video timeline</Text>{analysis.video_observations.map((v,i)=><Text key={i} style={{color:'#DCE6F4',lineHeight:21}}>• {v.file_name ? v.file_name+' · ' : ''}{v.timestamp} — {v.observation} ({v.visibility})</Text>)}</>}
-   {!!analysis.image_observations?.length&&<><Text style={{color:'white',fontWeight:'800'}}>تحليل الصور الثابتة / Still-image observations</Text>{analysis.image_observations.map((v,i)=><Text key={i} style={{color:'#DCE6F4',lineHeight:21}}>• {v.file_name} — {v.observation} ({v.visibility})</Text>)}</>}
-   {!!analysis.evidence_integrity?.length&&<><Text style={{color:'white',fontWeight:'800'}}>بصمة سلامة الأدلة / Evidence integrity fingerprints</Text>{analysis.evidence_integrity.map((v,i)=><Text key={i} style={{color:'#70D6C5',fontSize:11,lineHeight:18}}>{v.file_name} · SHA-256: {v.sha256}</Text>)}</>}
-   <Text style={{color:'white',fontWeight:'800'}}>الاستنتاج / Outcome</Text><Text style={{color:'#DCE6F4',lineHeight:22}}>{analysis.outcome}</Text>
-   <Text style={{color:'#AAB8CC'}}>مستوى الثقة / Confidence: {analysis.confidence}</Text>
-   {!!analysis.missing_evidence?.length&&<><Text style={{color:'white',fontWeight:'800'}}>الأدلة الناقصة / Missing evidence</Text>{analysis.missing_evidence.map((item,i)=><Text key={i} style={{color:'#F2C879'}}>• {item}</Text>)}</>}
-   {!!analysis.citations?.length&&<><Text style={{color:'white',fontWeight:'800'}}>المراجع المطابقة / Verified references</Text>{analysis.citations.map((item,i)=><Text key={i} style={{color:'#70D6C5',fontSize:12}}>{item.source_title} · {item.pinpoint}</Text>)}</>}
-   <Text style={{color:'#8796AD',fontSize:12,lineHeight:19}}>{analysis.disclaimer}</Text>
-  </View>}
-  <Text style={{color:'#8796AD',fontSize:12,lineHeight:19}}>تنبيه: تحليل الفيديو استشاري ويعتمد على ما يظهر في المقطع وزواياه ومعدل أخذ العينات. لا يضمن اكتشاف كل لمسة أو تحديد التسلل بدقة هندسية، ويلزم تحقق بشري. يلزم تحقق بشري من أي نتيجة.</Text>
- </ScrollView>
+  }, []);
+
+  useEffect(() => {
+    void refreshSavedCases();
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    setFrames([]);
+    setFrameProgress({ completed: 0, total: 0 });
+    setFrameError('');
+    setFrameStatus(asset?.uri ? 'extracting' : 'idle');
+
+    if (!asset?.uri) {
+      player.replace(null);
+      setPlayerError('');
+      return () => { active = false; };
+    }
+
+    const sourceSubscription = player.addListener('sourceLoad', async ({ duration }) => {
+      if (!active) return;
+      if (!Number.isFinite(duration) || duration <= 0) {
+        setFrameStatus('error');
+        setFrameError('تعذر قراءة مدة الفيديو؛ لم يتم استخراج إطارات.');
+        return;
+      }
+
+      // Bounded, evenly-spaced temporal coverage across the complete clip.
+      // This is still sampling, not exhaustive frame-by-frame decoding.
+      const maxSampleFrames = 48;
+      const sampleCount = Math.min(maxSampleFrames, Math.max(1, Math.ceil(duration / 2)));
+      const times = Array.from(
+        { length: sampleCount },
+        (_, index) => duration * (index + 0.5) / sampleCount,
+      );
+      const batchSize = 6;
+      const collected: VideoThumbnail[] = [];
+      setFrameProgress({ completed: 0, total: sampleCount });
+
+      try {
+        for (let offset = 0; offset < times.length; offset += batchSize) {
+          if (!active) return;
+          const batchTimes = times.slice(offset, offset + batchSize);
+          const generated = await player.generateThumbnailsAsync(batchTimes, {
+            maxWidth: 640,
+            maxHeight: 360,
+          });
+          if (!active) return;
+          collected.push(...generated);
+          setFrames([...collected]);
+          setFrameProgress({ completed: Math.min(offset + generated.length, sampleCount), total: sampleCount });
+        }
+        if (!active) return;
+        setFrameStatus(collected.length ? 'ready' : 'error');
+        if (!collected.length) setFrameError('لم يُرجع الجهاز أي إطارات لهذا الفيديو.');
+        else if (collected.length < sampleCount) {
+          setFrameError(`اكتمل استخراج جزئي: ${collected.length} من ${sampleCount} إطارًا. لن نعتبر العينة كاملة.`);
+        }
+      } catch (error) {
+        if (!active) return;
+        setFrameStatus('error');
+        setFrameError(error instanceof Error ? error.message : 'تعذر استخراج الإطارات على هذا الجهاز.');
+      }
+    });
+
+    player.replaceAsync({
+      uri: asset.uri,
+      metadata: { title: asset.fileName || 'NOVA REF evidence' },
+    }).then(() => {
+      if (active) setPlayerError('');
+    }).catch((error: unknown) => {
+      if (active) {
+        setPlayerError(error instanceof Error ? error.message : 'تعذر تشغيل هذا الفيديو على الجهاز.');
+        setFrameStatus('error');
+        setFrameError('لم يكتمل تحميل الفيديو؛ لم يتم استخراج الإطارات.');
+      }
+    });
+
+    return () => {
+      active = false;
+      sourceSubscription.remove();
+    };
+  }, [asset?.uri, asset?.fileName, player]);
+
+  const chooseVideo = async () => {
+    if (pickerBusy) return;
+    setPickerBusy(true);
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert(
+          'إذن الوصول مطلوب / Permission required',
+          'اسمح بالوصول إلى الفيديو الذي تختاره فقط لعرضه محليًا داخل NOVA REF.',
+        );
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['videos'],
+        allowsMultipleSelection: false,
+        selectionLimit: 1,
+        quality: 1,
+      });
+
+      if (result.canceled || !result.assets?.length) return;
+      const selected = result.assets[0];
+      if (selected.type !== 'video') {
+        Alert.alert('ملف غير مدعوم / Unsupported file', 'اختر ملف فيديو.');
+        return;
+      }
+      setAsset(selected);
+      setAutoSaveAttemptedUri(null);
+      setPlayerError('');
+    } catch (error) {
+      Alert.alert(
+        'تعذر اختيار الفيديو / Video selection failed',
+        error instanceof Error ? error.message : 'حدث خطأ غير معروف.',
+      );
+    } finally {
+      setPickerBusy(false);
+    }
+  };
+
+  const saveCurrentEvidence = useCallback(async () => {
+    if (!asset?.uri || saveBusy || frameStatus === 'extracting') return;
+    setSaveBusy(true);
+    setSaveMessage('');
+    try {
+      if (frameError || frameProgress.completed !== frameProgress.total) {
+        throw new Error('FRAME_SAMPLE_INCOMPLETE: لا يمكن حفظ عينة إطارات غير مكتملة. أعد اختيار الفيديو أو حاول مرة أخرى.');
+      }
+      const frameRecords = frames.map((frame) => ({
+        timestampSeconds: typeof frame.actualTime === 'number' ? frame.actualTime : frame.requestedTime,
+        timestampBasis: (typeof frame.actualTime === 'number' ? 'actual' : 'requested') as 'actual' | 'requested',
+        thumbnail: frame,
+      }));
+      const saved = await saveLocalEvidence({
+        sourceUri: asset.uri,
+        originalFileName: asset.fileName,
+        mimeType: asset.mimeType,
+        durationMs: asset.duration,
+        sizeBytes: asset.fileSize,
+        width: asset.width,
+        height: asset.height,
+        frames: frameRecords,
+      });
+      await refreshSavedCases();
+      setSaveMessage(`تم حفظ نسخة محلية والتحقق من بصمة SHA-256 · ${saved.id}`);
+    } catch (error) {
+      setSaveMessage(error instanceof Error ? error.message : 'تعذر حفظ الأدلة على هذا الجهاز.');
+    } finally {
+      setSaveBusy(false);
+    }
+  }, [asset, saveBusy, frameStatus, frames, frameError, frameProgress, refreshSavedCases]);
+
+  // Save evidence automatically after the device has generated its local frame sample.
+  // This removes the extra save-button step while keeping the original video on the phone.
+  useEffect(() => {
+    if (!asset?.uri || frameStatus !== 'ready' || frames.length === 0 || saveBusy || autoSaveAttemptedUri === asset.uri) return;
+    setAutoSaveAttemptedUri(asset.uri);
+    void saveCurrentEvidence();
+  }, [asset?.uri, frameStatus, frames, saveBusy, autoSaveAttemptedUri, saveCurrentEvidence]);
+
+  const verifySavedEvidence = async (id: string) => {
+    try {
+      const valid = await verifyLocalEvidence(id);
+      setSaveMessage(valid
+        ? 'نجح التحقق: بصمة SHA-256 تطابق نسخة الفيديو المحفوظة.'
+        : 'فشل التحقق: الملف مفقود أو تغيرت بصمته.');
+    } catch (error) {
+      setSaveMessage(error instanceof Error ? error.message : 'تعذر التحقق من الأدلة المحلية.');
+    }
+  };
+
+  const confirmDeleteEvidence = (id: string) => {
+    Alert.alert(
+      'حذف ملف الأدلة / Delete evidence',
+      'سيتم حذف نسخة الفيديو المحلية وسجلها من مساحة NOVA REF الخاصة بهذا الجهاز. لن يُحذف الملف الأصلي من مكتبة الهاتف.',
+      [
+        { text: 'إلغاء / Cancel', style: 'cancel' },
+        {
+          text: 'حذف / Delete',
+          style: 'destructive',
+          onPress: () => {
+            try {
+              deleteLocalEvidence(id);
+              void refreshSavedCases();
+              setSaveMessage('تم حذف النسخة المحلية وسجلها من التطبيق.');
+            } catch (error) {
+              setSaveMessage(error instanceof Error ? error.message : 'تعذر حذف ملف الأدلة.');
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const panel = {
+    backgroundColor: C.panel,
+    borderColor: C.line,
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 16,
+    gap: 11,
+  } as const;
+
+  return (
+    <ScrollView
+      style={{ flex: 1, backgroundColor: C.bg }}
+      contentContainerStyle={{ padding: 20, paddingTop: 58, paddingBottom: 44, gap: 18 }}
+    >
+      <Text style={{ color: C.mint, fontSize: 12, fontWeight: '900', letterSpacing: 2 }}>
+        NOVA REF · VIDEO INTAKE
+      </Text>
+      <Text style={{ color: C.white, fontSize: 28, fontWeight: '900' }}>
+        غرفة تحليل الفيديو
+      </Text>
+      <Text style={{ color: C.muted, fontSize: 14, lineHeight: 22 }}>
+        اختر مقطع الواقعة مباشرة من هاتفك. لا تحتاج إلى تحديد مباراة أو دوري أو كتابة وصف يدوي لبدء رحلة استقبال الفيديو.
+      </Text>
+
+      <View style={[panel, { borderColor: '#38645E', backgroundColor: '#102522' }]}>
+        <Text style={{ color: C.mint, fontWeight: '900', fontSize: 16 }}>
+          قفل خصوصية الأدلة / Evidence Privacy Lock
+        </Text>
+        <Text style={{ color: C.white, fontSize: 13, lineHeight: 21 }}>
+          الفيديو والإطارات المستخرجة تتم معالجتها محليًا داخل التطبيق في هذه المرحلة. لا يوجد رفع إلى Supabase أو Google Gemini، ولا إرسال لإطارات أو صور إلى خادم خارجي.
+        </Text>
+        <Text style={{ color: C.amber, fontSize: 12, lineHeight: 19 }}>
+          استخراج الإطارات هو تجهيز للأدلة فقط، وليس كشفًا تلقائيًا للواقعة أو قرارًا تحكيميًا. لن نعرض نتيجة قبل بناء محرك التحليل واختباره على مقاطع حقيقية.
+        </Text>
+      </View>
+
+      <View style={panel}>
+        <Text style={{ color: C.white, fontWeight: '900', fontSize: 17 }}>
+          ملف الواقعة / Incident video
+        </Text>
+        <Text style={{ color: C.muted, fontSize: 12, lineHeight: 19 }}>
+          اختر فيديو واحدًا. ستظهر معاينة وبيانات الملف التي يوفرها نظام الهاتف؛ لا نخمن البيانات غير المتاحة.
+        </Text>
+        <TouchableOpacity
+          onPress={chooseVideo}
+          disabled={pickerBusy}
+          style={{
+            backgroundColor: '#15302F',
+            borderColor: C.mint,
+            borderWidth: 1,
+            padding: 15,
+            borderRadius: 12,
+            alignItems: 'center',
+            opacity: pickerBusy ? 0.6 : 1,
+          }}
+        >
+          <Text style={{ color: C.mint, fontWeight: '900' }}>
+            {pickerBusy ? 'جارٍ فتح مكتبة الفيديو…' : 'اختيار فيديو من الهاتف / Choose video'}
+          </Text>
+        </TouchableOpacity>
+
+        {asset ? (
+          <View style={{ gap: 12 }}>
+            <VideoView
+              player={player}
+              style={{ width: '100%', height: 220, backgroundColor: '#05080F', borderRadius: 12 }}
+              nativeControls
+              contentFit="contain"
+            />
+            <Text style={{ color: C.white, fontWeight: '800' }} numberOfLines={2}>
+              {asset.fileName || 'اسم الملف غير متاح / filename unavailable'}
+            </Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {[
+                ['المدة / Duration', formatDuration(asset.duration)],
+                ['الحجم / Size', formatBytes(asset.fileSize)],
+                ['الدقة / Resolution', asset.width > 0 && asset.height > 0 ? `${asset.width} × ${asset.height}` : 'غير متاحة / unavailable'],
+                ['النوع / MIME', asset.mimeType || 'غير متاح / unavailable'],
+              ].map(([label, value]) => (
+                <View key={label} style={{ backgroundColor: '#0B1321', borderRadius: 10, padding: 10, minWidth: '46%', flexGrow: 1, gap: 4 }}>
+                  <Text style={{ color: C.muted, fontSize: 10 }}>{label}</Text>
+                  <Text style={{ color: C.white, fontSize: 12, fontWeight: '800' }}>{value}</Text>
+                </View>
+              ))}
+            </View>
+            {!!playerError && (
+              <Text style={{ color: C.amber, fontSize: 12, lineHeight: 19 }}>
+                تعذر تشغيل المعاينة: {playerError}
+              </Text>
+            )}
+            <TouchableOpacity
+              onPress={saveCurrentEvidence}
+              disabled={saveBusy || frameStatus === 'extracting'}
+              style={{
+                backgroundColor: '#15302F',
+                borderColor: C.mint,
+                borderWidth: 1,
+                padding: 14,
+                borderRadius: 11,
+                alignItems: 'center',
+                opacity: saveBusy || frameStatus === 'extracting' ? 0.55 : 1,
+              }}
+            >
+              <Text style={{ color: C.mint, fontWeight: '900' }}>
+                {saveBusy ? 'جارٍ نسخ الفيديو وحساب البصمة…' : 'حفظ الأدلة على هذا الجهاز / Save locally'}
+              </Text>
+            </TouchableOpacity>
+            {!!saveMessage && (
+              <Text style={{ color: C.amber, fontSize: 11, lineHeight: 18 }}>{saveMessage}</Text>
+            )}
+            <TouchableOpacity
+              onPress={() => setAsset(null)}
+              style={{ borderColor: C.line, borderWidth: 1, padding: 12, borderRadius: 10, alignItems: 'center' }}
+            >
+              <Text style={{ color: C.muted, fontWeight: '800' }}>إزالة المقطع المختار / Remove selected clip</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <View style={{ minHeight: 110, borderRadius: 12, borderWidth: 1, borderStyle: 'dashed', borderColor: C.line, alignItems: 'center', justifyContent: 'center', padding: 16, gap: 6 }}>
+            <Text style={{ color: C.muted, fontSize: 14, fontWeight: '800' }}>لم يتم اختيار فيديو بعد</Text>
+            <Text style={{ color: C.muted, fontSize: 11 }}>No video selected yet</Text>
+          </View>
+        )}
+      </View>
+
+      {asset ? (
+        <View style={panel}>
+          <Text style={{ color: C.white, fontWeight: '900' }}>إطارات الدليل / Evidence frames</Text>
+          <Text style={{ color: C.muted, fontSize: 12, lineHeight: 19 }}>
+            يستخرج الجهاز حتى ست صور معاينة من أوقات موزعة على مدة الفيديو. هذه عينة أولية وليست مسحًا لكل إطار ولا تحدد لحظة المخالفة.
+          </Text>
+          {frameStatus === 'extracting' ? (
+            <Text style={{ color: C.amber, fontSize: 12 }}>جارٍ استخراج الإطارات محليًا… / Extracting locally…</Text>
+          ) : null}
+          {frameStatus === 'ready' ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+              {frames.map((frame, index) => {
+                const timestamp = typeof frame.actualTime === 'number' ? frame.actualTime : frame.requestedTime;
+                return (
+                  <View key={index} style={{ width: '48%', flexGrow: 1, gap: 5 }}>
+                    <Image
+                      source={frame}
+                      style={{ width: '100%', height: 112, borderRadius: 9, backgroundColor: '#05080F' }}
+                      contentFit="contain"
+                    />
+                    <Text style={{ color: C.muted, fontSize: 11 }}>
+                      إطار {index + 1} · {formatTimestamp(timestamp)}
+                      {typeof frame.actualTime === 'number' ? ' · وقت فعلي' : ' · وقت مطلوب'}
+                    </Text>
+                    <Text style={{ color: C.muted, fontSize: 10 }}>
+                      {frame.width} × {frame.height} px
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          ) : null}
+          {frameStatus === 'error' ? (
+            <Text style={{ color: C.amber, fontSize: 12, lineHeight: 19 }}>
+              {frameError || 'تعذر استخراج الإطارات.'}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+
+      <View style={panel}>
+        <Text style={{ color: C.white, fontWeight: '900' }}>أرشيف الأدلة المحلي / Local evidence archive</Text>
+        <Text style={{ color: C.muted, fontSize: 11, lineHeight: 18 }}>
+          تُحفظ نسخة الفيديو وصور الإطارات بصيغة PNG داخل مساحة التطبيق الخاصة، مع سجل JSON وبصمات SHA-256 مستقلة للفيديو ولكل صورة. لا تُرفع الملفات. حذف السجل يحذف النسخ المحلية كلها ولا يمس الملف الأصلي في مكتبة الهاتف.
+        </Text>
+        {savedCases.length === 0 ? (
+          <Text style={{ color: C.muted, fontSize: 12 }}>لا توجد ملفات أدلة محفوظة بعد / No saved evidence yet.</Text>
+        ) : savedCases.map((saved) => (
+          <View key={saved.id} style={{ borderTopWidth: 1, borderTopColor: C.line, paddingTop: 10, gap: 6 }}>
+            <Text style={{ color: C.white, fontSize: 12, fontWeight: '800' }} numberOfLines={1}>
+              {saved.originalFileName || saved.id}
+            </Text>
+            <Text style={{ color: C.muted, fontSize: 10 }}>
+              {new Date(saved.createdAt).toLocaleString()} · {formatBytes(saved.sizeBytes)} · {saved.frameCount} إطار مسجل
+            </Text>
+            <Text style={{ color: C.muted, fontSize: 9 }} numberOfLines={1}>
+              SHA-256 للفيديو: {saved.sha256}
+            </Text>
+            {saved.frames.length > 0 ? (
+              <View style={{ gap: 8 }}>
+                <Text style={{ color: C.mint, fontSize: 11, fontWeight: '800' }}>
+                  خط زمني لعينات الإطارات المحفوظة / Saved frame sample timeline
+                </Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  {saved.frames.map((frame) => (
+                    <View key={frame.index} style={{ width: '48%', flexGrow: 1, gap: 4 }}>
+                      <Image
+                        source={{ uri: frame.uri }}
+                        style={{ width: '100%', height: 92, borderRadius: 8, backgroundColor: '#05080F' }}
+                        contentFit="contain"
+                      />
+                      <Text style={{ color: C.muted, fontSize: 10 }}>
+                        {formatTimestamp(frame.timestampSeconds)} · {frame.timestampBasis === 'actual' ? 'وقت فعلي' : 'وقت مطلوب'}
+                      </Text>
+                      <Text style={{ color: C.muted, fontSize: 9 }} numberOfLines={1}>
+                        SHA-256: {frame.sha256}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            ) : (
+              <Text style={{ color: C.muted, fontSize: 10 }}>
+                هذا السجل أقدم من إصدار حفظ الصور أو لا يحتوي صور إطارات محفوظة.
+              </Text>
+            )}
+            <TouchableOpacity
+              onPress={() => void verifySavedEvidence(saved.id)}
+              style={{ alignSelf: 'flex-start', borderColor: C.mint, borderWidth: 1, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 8 }}
+            >
+              <Text style={{ color: C.mint, fontSize: 11, fontWeight: '800' }}>التحقق من سلامة الملف / Verify integrity</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => confirmDeleteEvidence(saved.id)}
+              style={{ alignSelf: 'flex-start', borderColor: '#70424A', borderWidth: 1, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 8 }}
+            >
+              <Text style={{ color: '#F2A4A9', fontSize: 11, fontWeight: '800' }}>حذف النسخة المحلية / Delete local copy</Text>
+            </TouchableOpacity>
+          </View>
+        ))}
+      </View>
+
+      <View style={[panel, { borderColor: '#38645E' }]}>
+        <Text style={{ color: C.mint, fontWeight: '900', fontSize: 15 }}>غرفة التحليل المحلية / Local Analysis Room</Text>
+        <Text style={{ color: C.muted, fontSize: 12, lineHeight: 19 }}>
+          بعد حفظ الفيديو محليًا، افتح غرفة التحليل لفحص سلامة الملف والإطارات. كشف الحوادث يحتاج نموذج رؤية موثوقًا لم يُعتمد بعد.
+        </Text>
+        <Link href="/(tabs)/analysis" style={{ color: C.mint, fontWeight: '900', paddingVertical: 8 }}>
+          فتح غرفة التحليل ← / OPEN ANALYSIS ROOM
+        </Link>
+      </View>
+
+      <View style={panel}>
+        <Text style={{ color: C.white, fontWeight: '900' }}>المرحلة التالية / Next stage</Text>
+        {[
+          'فحص الترميز ومعدل الإطارات والبيانات الفنية محليًا.',
+          'بناء خط زمني موثق للإطارات دون اختلاق أحداث.',
+          'اختبار نماذج الرؤية الحاسوبية على الجهاز وقياس دقتها.',
+          'مطابقة الوقائع مع نصوص قوانين IFAB الرسمية الموثقة.',
+        ].map((item, index) => (
+          <View key={item} style={{ flexDirection: 'row', gap: 9, alignItems: 'flex-start' }}>
+            <Text style={{ color: C.mint, fontWeight: '900' }}>{index + 1}.</Text>
+            <Text style={{ color: C.muted, flex: 1, fontSize: 12, lineHeight: 19 }}>{item}</Text>
+          </View>
+        ))}
+      </View>
+
+      <TouchableOpacity
+        disabled
+        style={{ backgroundColor: '#263348', padding: 16, borderRadius: 12, alignItems: 'center', opacity: 0.8 }}
+      >
+        <Text style={{ color: C.muted, fontWeight: '900' }}>
+          التحليل التحكيمي المحلي قيد التطوير / Referee analysis in development
+        </Text>
+      </TouchableOpacity>
+      <Text style={{ color: C.muted, fontSize: 11, lineHeight: 18 }}>
+        لا يتم إنشاء حالة أو تقرير وهمي. استخراج صور من الفيديو لا يعني أن القرار التحكيمي قد تم تحليله.
+      </Text>
+    </ScrollView>
+  );
 }
