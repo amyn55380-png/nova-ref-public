@@ -96,3 +96,55 @@ A model is not "integrated" until all of the following pass:
 - VARS paper: https://doi.org/10.1109/CVPRW56347.2023.00552
 - OpenSportsLib (AGPL-3.0 project): https://github.com/OpenSportsLab/opensportslib
 - Football-specific YOLO model card and AGPL-3.0 notice: https://huggingface.co/gianpaj/football-players-detection-1
+
+## Updated candidate screening — 2026-12-25
+
+### Candidate: mobadam/football-player-detection (YOLO26l)
+
+- Model card: https://huggingface.co/mobadam/football-player-detection
+- The model card declares Apache-2.0 and lists classes Ball, Player, Referee, Goalkeeper for football broadcast footage.
+- It is a useful candidate for a controlled player/referee/ball perception evaluation, not a referee-decision model.
+- NOT APPROVED for Android integration yet: the card's example uses the Ultralytics Python stack and a .pt weight. A supported Android/TFLite/MediaPipe conversion, exact artifact SHA-256, actual file size, inference latency/RAM on target devices, full dependency licensing, redistribution compatibility, and held-out test metrics have not been verified.
+- The model card reports no complete evaluation table. Do not infer accuracy from its demo or class list.
+
+### Candidate: martinjolif/yolo-football-pitch-detection
+
+- Model card: https://huggingface.co/martinjolif/yolo-football-pitch-detection
+- The model card declares AGPL-3.0, describes 32 pitch keypoints and explicitly notes that evaluation metrics are not yet provided.
+- Rejected for the current $0 distributable app path unless the project deliberately accepts AGPL obligations after legal review and the missing performance metrics are supplied. No weights are to be bundled now.
+
+### Research systems and data restrictions
+
+- X-VARS describes referee-oriented video-language research and a laptop offline demo, but its public setup does not establish a small, supported Android artifact or production deployment compatibility. SoccerNet video access is NDA-gated for protected content.
+- SoccerNet's current data portal states that some video datasets require an NDA and approval; its FAQ says the datasets are research-purpose only and not for commercial purposes. Do not include protected SoccerNet footage in a distributed product, training pipeline, or test bundle without the applicable rights.
+- SoccerNet-MVFouls 2025 is gated behind an electronic NDA and approval. It is not a freely redistributable test set.
+
+### Current decision
+
+No candidate is integrated in this change. The next safe technical gate is a model-artifact intake manifest and Android conversion benchmark, with an explicit NOT_APPROVED state until every deployment and license gate is satisfied. The existing generic COCO model remains the only bundled detector and stays observation-only.
+
+## Android candidate benchmark protocol
+
+No candidate model may be approved based on a model-card demo alone. The benchmark must be run with the exact pinned artifact that would ship in the APK.
+
+### Dataset and annotation
+- Build a rights-cleared, locally stored evaluation set; never download or upload users' match clips.
+- Split by match, not by adjacent frames, to prevent near-duplicate leakage.
+- Have two qualified annotators label ball, player, referee, goalkeeper boxes and visibility/occlusion; adjudicate disagreements.
+- Keep a separate incident set for later referee-law research; object detections alone are not referee decisions.
+
+### Device protocol
+- Record device model, Android API, RAM, ABI, model artifact SHA-256, runtime and app build commit.
+- Run airplane-mode cold start and warm start; verify no runtime model download or network request.
+- Measure per-frame latency (p50/p95), peak memory, sustained thermal behavior, battery use, dropped frames, and crash rate over repeated runs.
+- Repeat on a lower-memory supported device before declaring compatibility.
+
+### Metrics and acceptance
+- Report per-class precision/recall and AP at stated IoU thresholds, ball-center localization error, and false positives per minute.
+- Report results separately for broadcast wide shots, close-ups, occlusion, motion blur, low resolution, and camera cuts.
+- Define thresholds before testing; do not tune on the held-out test split.
+- Publish sample counts, confidence intervals, failure examples, and limitations.
+- A pass only permits a perception-model release review. It does not authorize referee verdicts; incident-specific legal reasoning requires a separate validated evidence system and expert adjudication.
+
+### Current measurement state
+All candidate Android measurements remain NOT RUN. No latency, accuracy, battery, or memory figures are claimed.

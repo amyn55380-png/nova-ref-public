@@ -30,7 +30,8 @@ test("the selected local video is previewed with the native Expo video player", 
 
 test("the device extracts a bounded local evidence sample", () => {
   assert.match(source, /generateThumbnailsAsync/);
-  assert.match(source, /Math\.min\(6/);
+  assert.match(source, /maxSampleFrames = 48/);
+  assert.match(source, /batchSize = 6/);
   assert.match(source, /maxWidth: 640/);
   assert.match(source, /<Image[\s\S]*?source=\{frame\}/);
   assert.match(source, /ولا إرسال لإطارات أو صور إلى خادم خارجي/);

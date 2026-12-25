@@ -196,7 +196,7 @@ export async function saveLocalEvidence(input: {
         count: savedFrames.length,
         frames: savedFrames,
         imageFilesPersisted: savedFrames.length === input.frames.length,
-        note: 'Each saved frame is a lossless PNG copied into this case private directory and protected by its own SHA-256 digest. Timestamps remain requested timestamps unless the platform supplied an actual generation time.',
+        note: 'A bounded, evenly-spaced sample across the clip is saved as PNG in this private case directory; each frame has its own SHA-256 digest. This is not exhaustive frame-by-frame decoding. Timestamps remain requested timestamps unless the platform supplied an actual generation time.',
       },
     };
 

@@ -1,5 +1,6 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import type { LocalFrameDetectionResult } from '../vision/localObjectDetection';
+import type { FramePerformanceSummary, TemporalTracklets } from '../vision/temporalDetectionTracker.mjs';
 
 const ROOT_NAME = 'nova-ref-analysis';
 const SCHEMA_VERSION = 1 as const;
@@ -17,6 +18,7 @@ export type LocalAnalysisFrame = {
 };
 
 export type LocalAnalysisRecord = {
+  performance?: FramePerformanceSummary;
   schemaVersion: 1;
   id: string;
   evidenceId: string;
@@ -32,6 +34,7 @@ export type LocalAnalysisRecord = {
   frames: LocalAnalysisFrame[];
   failureCode: string | null;
   limitations: string[];
+  temporalTracking?: TemporalTracklets;
 };
 
 function rootDirectory() {
@@ -50,6 +53,8 @@ function recordFile(id: string) {
 export async function saveLocalAnalysis(input: {
   evidenceId: string;
   sourceVideoSha256: string;
+  temporalTracking?: TemporalTracklets;
+  performance?: FramePerformanceSummary;
   frames: Array<{
     imageFileName: string;
     timestampSeconds: number;
@@ -90,9 +95,11 @@ export async function saveLocalAnalysis(input: {
     frameCount: frames.length,
     detectionCount: frames.reduce((sum, frame) => sum + frame.detections.length, 0),
     frames,
+    ...(input.temporalTracking ? { temporalTracking: input.temporalTracking } : {}),
+    ...(input.performance ? { performance: input.performance } : {}),
     failureCode: null,
     limitations: [
-      'Only the locally saved sample frames were processed; this is not exhaustive full-video analysis.',
+      'A bounded, evenly-spaced sample of up to 48 frames across the clip was processed; this is not exhaustive frame-by-frame decoding and may miss brief events between samples.',
       'The model is a generic COCO object detector, not a football-specific tracking or referee-decision model.',
       'No foul, handball, penalty, goal, DOGSO, ball-out, or offside verdict is produced.',
       'Offside geometry is not calibrated or verified in this build.',

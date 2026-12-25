@@ -7,6 +7,7 @@ const native = readFileSync(new URL("../modules/nova-ref-vision/android/src/main
 const bridge = readFileSync(new URL("../src/vision/localObjectDetection.ts", import.meta.url), "utf8");
 const screen = readFileSync(new URL("../app/(tabs)/analysis.tsx", import.meta.url), "utf8");
 const localStore = readFileSync(new URL("../src/evidence/localAnalysisStore.ts", import.meta.url), "utf8");
+const temporalTracker = readFileSync(new URL("../src/vision/temporalDetectionTracker.mjs", import.meta.url), "utf8");
 const reportScreen = readFileSync(new URL("../app/(tabs)/report.tsx", import.meta.url), "utf8");
 const truthRoom = readFileSync(new URL("../app/(tabs)/truth-room.tsx", import.meta.url), "utf8");
 const androidBuild = readFileSync(new URL("../modules/nova-ref-vision/android/build.gradle", import.meta.url), "utf8");
@@ -59,6 +60,9 @@ test("Analysis Room invokes the real bridge and labels generic detection separat
   assert.match(screen, /sports ball/);
   assert.match(screen, /INSUFFICIENT_EVIDENCE/);
   assert.match(screen, /sourceFrameSha256/);
+  assert.match(screen, /buildTemporalTracklets\(completed\.map/);
+  assert.match(screen, /summarizeFramePerformance/);
+  assert.match(screen, /performanceSummary\.p95InferenceMs/);
 });
 
 test("Android builds download and verify the exact model before packaging", () => {
@@ -80,7 +84,14 @@ test("one-tap local pipeline verifies evidence before running any on-device infe
   assert.ok(inferenceIndex > verifyIndex, "inference must happen only after integrity verification");
   assert.match(screen, /runAutomaticLocalPipeline/);
   assert.match(screen, /RUN LOCAL ANALYSIS/);
-  assert.match(screen, /لا يشمل ذلك كل إطارات الفيديو/);
+  assert.match(screen, /عينة زمنية تصل إلى 48 إطارًا/);
+  assert.match(screen, /ليست فحصًا لكل إطار/);
+  const intake = readFileSync(new URL("../app/(tabs)/case.tsx", import.meta.url), "utf8");
+  assert.match(intake, /maxSampleFrames = 48/);
+  assert.match(intake, /batchSize = 6/);
+  assert.match(intake, /FRAME_SAMPLE_INCOMPLETE/);
+  assert.match(intake, /frameProgress/);
+  assert.ok(intake.includes("duration * (index + 0.5) / sampleCount"));
   assert.match(screen, /REFEREE_MODEL_NOT_VALIDATED/);
 });
 
@@ -91,6 +102,8 @@ test("completed local detections are persisted with source and frame provenance"
   assert.match(localStore, /sourceFrameSha256|sha256/);
   assert.match(localStore, /timestampBasis/);
   assert.match(localStore, /inferenceMs/);
+  assert.match(localStore, /performance\?:/);
+  assert.match(temporalTracker, /SAMPLED_LOCAL_ANDROID_INFERENCE_ONLY/);
   assert.match(localStore, /REFEREE_MODEL_NOT_VALIDATED/);
   assert.match(localStore, /refereeDecisionIssued: false/);
 });
