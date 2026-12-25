@@ -1,5 +1,6 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import type { LocalFrameDetectionResult } from '../vision/localObjectDetection';
+import type { TemporalTracklets } from '../vision/temporalDetectionTracker.mjs';
 
 const ROOT_NAME = 'nova-ref-analysis';
 const SCHEMA_VERSION = 1 as const;
@@ -32,6 +33,7 @@ export type LocalAnalysisRecord = {
   frames: LocalAnalysisFrame[];
   failureCode: string | null;
   limitations: string[];
+  temporalTracking?: TemporalTracklets;
 };
 
 function rootDirectory() {
@@ -50,6 +52,7 @@ function recordFile(id: string) {
 export async function saveLocalAnalysis(input: {
   evidenceId: string;
   sourceVideoSha256: string;
+  temporalTracking?: TemporalTracklets;
   frames: Array<{
     imageFileName: string;
     timestampSeconds: number;
@@ -90,6 +93,7 @@ export async function saveLocalAnalysis(input: {
     frameCount: frames.length,
     detectionCount: frames.reduce((sum, frame) => sum + frame.detections.length, 0),
     frames,
+    ...(input.temporalTracking ? { temporalTracking: input.temporalTracking } : {}),
     failureCode: null,
     limitations: [
       'Only the locally saved sample frames were processed; this is not exhaustive full-video analysis.',
