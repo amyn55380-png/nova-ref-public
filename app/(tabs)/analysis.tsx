@@ -1,7 +1,8 @@
-import {useCallback,useEffect,useState} from 'react';
+import {useCallback,useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Image,RefreshControl,ScrollView,Text,TouchableOpacity,View} from 'react-native';
 import {useFocusEffect,Link} from 'expo-router';
 import {listLocalEvidence,verifyLocalEvidence,type SavedEvidenceFrame,type SavedEvidenceSummary} from '../../src/evidence/localEvidenceStore';
+import {listLocalAnalyses} from '../../src/evidence/localAnalysisStore';
 import {detectLocalFrame,getLocalVisionStatus,type LocalFrameDetectionResult,type LocalVisionStatus} from '../../src/vision/localObjectDetection';
 import {saveLocalAnalysis} from '../../src/evidence/localAnalysisStore';
 import {buildTemporalTracklets,summarizeFramePerformance} from '../../src/vision/temporalDetectionTracker.mjs';
@@ -46,6 +47,8 @@ export default function AnalysisRoomScreen(){
  const [temporalTrackCount,setTemporalTrackCount]=useState(0);
  const [performanceSummary,setPerformanceSummary]=useState<ReturnType<typeof summarizeFramePerformance>|null>(null);
  const [incidentType,setIncidentType]=useState<IncidentType>('OFFSIDE');
+ const autoRunAttemptedRef=useRef<Set<string>>(new Set());
+ const runPipelineRef=useRef<()=>Promise<void>>(async()=>{});
  const load=useCallback(async()=>{try{const found=await listLocalEvidence();setItems(found);setSelected(current=>current&&found.some(x=>x.id===current)?current:found[0]?.id??null);setError('');}catch(e){setError(e instanceof Error?e.message:'تعذر قراءة أرشيف الأدلة المحلي.');}finally{setLoading(false);}},[]);
  useEffect(()=>{void load();void getLocalVisionStatus().then(setModelStatus);},[load]);
  useFocusEffect(useCallback(()=>{void load();void getLocalVisionStatus().then(setModelStatus);},[load]));
@@ -65,7 +68,7 @@ export default function AnalysisRoomScreen(){
   ...(incidentType==='OFFSIDE'?{offside:{cameraCalibrationVerified:false,pitchPlaneMappingVerified:false,ballContactMomentVerified:false,secondLastOpponentContextVerified:false,relevantBodyPartsVisible:false,measurementUncertaintyWithinTolerance:false}}:{}),
  }):null;
  const readinessLabel=!readiness?'بانتظار فحص سلامة الأدلة':readiness.status==='EVIDENCE_INTEGRITY_FAILED'?'فشل سلامة الأدلة':readiness?.status==='OFFSIDE_GEOMETRY_NOT_VERIFIABLE'?'هندسة التسلل غير قابلة للتحقق':readiness?.status==='REFEREE_MODEL_NOT_VALIDATED'?'النموذج التحكيمي غير معتمد':readiness?.status==='REVIEW_READY'?'الأدلة جاهزة لمراجعة بشرية فقط':'الأدلة غير كافية';
- const chooseEvidence=(id:string)=>{setSelected(id);setAudit('idle');setIntegrity(null);setVisionResults([]);setVisionProgress(0);setSavedAnalysisId(null);setTemporalTrackCount(0);setPerformanceSummary(null);setError('');};
+ const chooseEvidence=(id:string)=>{if(visionBusy)return;setSelected(id);setAudit('idle');setIntegrity(null);setVisionResults([]);setVisionProgress(0);setSavedAnalysisId(null);setTemporalTrackCount(0);setPerformanceSummary(null);setError('');};
  const runAutomaticLocalPipeline=async()=>{
   if(!current||visionBusy||audit==='running')return;
   const pipelineStartedAt=Date.now();
@@ -102,6 +105,21 @@ export default function AnalysisRoomScreen(){
    setError(e instanceof Error?e.message:'تعذر إكمال مسار التحليل المحلي.');
   }finally{setVisionBusy(false);}
  };
+ runPipelineRef.current=runAutomaticLocalPipeline;
+ useEffect(()=>{
+  if(!current||!modelStatus?.modelAvailable||loading)return;
+  const evidenceId=current.id;
+  let active=true;
+  void listLocalAnalyses().then(records=>{
+   if(!active||autoRunAttemptedRef.current.has(evidenceId))return;
+   autoRunAttemptedRef.current.add(evidenceId);
+   // New evidence is scanned automatically once. Existing saved analyses are not duplicated.
+   if(!records.some(record=>record.evidenceId===evidenceId))void runPipelineRef.current();
+  }).catch(()=>{
+   // Keep the manual run action available if local history cannot be read.
+  });
+  return()=>{active=false;};
+ },[current?.id,modelStatus?.modelAvailable,loading]);
  const refresh=async()=>{setRefreshing(true);await load();const status=await getLocalVisionStatus();setModelStatus(status);setRefreshing(false);};
  const panel={backgroundColor:C.panel,borderColor:C.line,borderWidth:1,borderRadius:19,padding:16,gap:11} as const;
  const state=audit==='passed'?'passed':audit==='failed'?'failed':'pending';
@@ -111,7 +129,7 @@ export default function AnalysisRoomScreen(){
   <View style={{gap:5}}><Text style={{color:C.mint,fontSize:10,fontWeight:'900',letterSpacing:2}}>NOVA REF / LOCAL ANALYSIS ROOM</Text><Text style={{color:C.white,fontSize:27,fontWeight:'900'}}>غرفة التحليل المحلية</Text><Text style={{color:C.muted,fontSize:12,lineHeight:20}}>مشاهدة الأدلة والرصد البصري على الهاتف. لا يغادر الفيديو أو الإطارات هذا الجهاز.</Text></View>
   <View style={{backgroundColor:'#102923',borderColor:'#32645D',borderWidth:1,borderRadius:16,padding:14,gap:5}}><Text style={{color:C.mint,fontWeight:'900'}}>LOCAL-ONLY EVIDENCE BOUNDARY</Text><Text style={{color:C.white,fontSize:11,lineHeight:19}}>يعمل الرصد داخل Android على الإطارات المحفوظة محليًا. لا توجد اتصالات Supabase أو Gemini أو خدمات شبكية في مسار الفيديو. الرصد العام ليس حكمًا تحكيميًا.</Text></View>
   <View style={panel}><Text style={{color:C.white,fontSize:16,fontWeight:'900'}}>اختيار ملف الأدلة / Select evidence</Text>
-   {loading?<ActivityIndicator color={C.mint}/>:items.length===0?<View style={{gap:9}}><Text style={{color:C.muted,fontSize:12}}>لا توجد أدلة محلية محفوظة على هذا الجهاز بعد.</Text><Link href="/(tabs)/case" style={{color:C.mint,fontWeight:'900'}}>فتح استوديو الفيديو ←</Link></View>:items.map(item=><TouchableOpacity key={item.id} onPress={()=>chooseEvidence(item.id)} style={{borderWidth:1,borderColor:selected===item.id?C.mint:C.line,backgroundColor:selected===item.id?'#122A2A':'#0B1422',borderRadius:12,padding:12,gap:5}}><Text style={{color:C.white,fontWeight:'800',fontSize:12}} numberOfLines={1}>{item.originalFileName||item.id}</Text><Text style={{color:C.muted,fontSize:10}}>{new Date(item.createdAt).toLocaleString()} · {item.frameCount} إطارات · {Math.round(item.sizeBytes/1024/1024*10)/10} MB</Text></TouchableOpacity>)}
+   {loading?<ActivityIndicator color={C.mint}/>:items.length===0?<View style={{gap:9}}><Text style={{color:C.muted,fontSize:12}}>لا توجد أدلة محلية محفوظة على هذا الجهاز بعد.</Text><Link href="/(tabs)/case" style={{color:C.mint,fontWeight:'900'}}>فتح استوديو الفيديو ←</Link></View>:items.map(item=><TouchableOpacity key={item.id} disabled={visionBusy} onPress={()=>chooseEvidence(item.id)} style={{borderWidth:1,borderColor:selected===item.id?C.mint:C.line,backgroundColor:selected===item.id?'#122A2A':'#0B1422',borderRadius:12,padding:12,gap:5}}><Text style={{color:C.white,fontWeight:'800',fontSize:12}} numberOfLines={1}>{item.originalFileName||item.id}</Text><Text style={{color:C.muted,fontSize:10}}>{new Date(item.createdAt).toLocaleString()} · {item.frameCount} إطارات · {Math.round(item.sizeBytes/1024/1024*10)/10} MB</Text></TouchableOpacity>)}
   </View>
   {current?<><View style={[panel,{borderColor:'#31516C'}]}>
    <Text style={{color:C.cyan,fontSize:10,fontWeight:'900',letterSpacing:1}}>GUIDED INCIDENT INTAKE / START HERE</Text>
