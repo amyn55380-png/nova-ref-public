@@ -90,6 +90,11 @@ test("one-tap local pipeline verifies evidence before running any on-device infe
   assert.match(intake, /maxSampleFrames = 48/);
   assert.match(intake, /batchSize = 6/);
   assert.match(intake, /FRAME_SAMPLE_INCOMPLETE/);
+  assert.match(intake, /frameStatus !== 'ready'/);
+  assert.match(intake, /frames.length !== frameProgress.total/);
+  assert.match(intake, /playerDurationSeconds/);
+  assert.match(intake, /مدة مشغل الفيديو المقروءة محليًا/);
+  assert.match(intake, /اكتملت العينة/);
   assert.match(intake, /frameProgress/);
   assert.match(intake, /frameStatus === 'partial'/);
   assert.match(intake, /completed: collected.length/);
