@@ -45,6 +45,7 @@ export default function NewCaseScreen() {
   const [savedCases, setSavedCases] = useState<SavedEvidenceSummary[]>([]);
   const [saveBusy, setSaveBusy] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
+  const [autoSaveAttemptedUri, setAutoSaveAttemptedUri] = useState<string | null>(null);
   const player = useVideoPlayer(null);
 
   const refreshSavedCases = async () => {
@@ -148,6 +149,7 @@ export default function NewCaseScreen() {
         return;
       }
       setAsset(selected);
+      setAutoSaveAttemptedUri(null);
       setPlayerError('');
     } catch (error) {
       Alert.alert(
@@ -187,6 +189,14 @@ export default function NewCaseScreen() {
       setSaveBusy(false);
     }
   };
+
+  // Save evidence automatically after the device has generated its local frame sample.
+  // This removes the extra save-button step while keeping the original video on the phone.
+  useEffect(() => {
+    if (!asset?.uri || frameStatus !== 'ready' || frames.length === 0 || saveBusy || autoSaveAttemptedUri === asset.uri) return;
+    setAutoSaveAttemptedUri(asset.uri);
+    void saveCurrentEvidence();
+  }, [asset?.uri, frameStatus, frames, saveBusy, autoSaveAttemptedUri]);
 
   const verifySavedEvidence = async (id: string) => {
     try {
