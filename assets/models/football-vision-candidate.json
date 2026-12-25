@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "project": "NOVA REF",
+  "purpose": "Gate candidate football perception models before any Android bundling",
+  "privacy": {
+    "mediaProcessing": "ON_DEVICE_ONLY",
+    "runtimeDownloads": false,
+    "remoteInference": false,
+    "remoteTelemetry": false
+  },
+  "productionApproval": "NOT_APPROVED",
+  "candidate": {
+    "id": "mobadam-football-player-detection-yolo26l",
+    "source": "https://huggingface.co/mobadam/football-player-detection",
+    "declaredLicense": "Apache-2.0",
+    "declaredClasses": ["Ball", "Player", "Referee", "Goalkeeper"],
+    "artifactFormatObserved": "PyTorch .pt",
+    "artifactSha256": null,
+    "artifactBytes": null,
+    "androidRuntime": null,
+    "conversionToolchain": null,
+    "dependencyLicenseAudit": "NOT_VERIFIED",
+    "redistributionRights": "NOT_VERIFIED",
+    "heldOutBenchmark": "NOT_RUN",
+    "physicalDeviceBenchmark": "NOT_RUN",
+    "status": "RESEARCH_CANDIDATE_ONLY",
+    "blockers": [
+      "Exact downloadable artifact and SHA-256 not pinned",
+      "No verified Android-compatible conversion artifact",
+      "No dependency and redistribution license audit",
+      "No held-out referee-reviewed benchmark",
+      "No physical-device latency, memory, thermal, or battery measurements"
+    ]
+  },
+  "requiredBeforeApproval": [
+    "Pinned source revision and exact artifact SHA-256",
+    "Verified license for weights, code, runtime, conversion tools, and redistribution",
+    "Deterministic Android conversion and reproducible build",
+    "Offline inference test with airplane mode enabled",
+    "Measured latency, peak memory, thermal behavior, battery impact, and crash rate on target devices",
+    "Independent held-out football benchmark with per-class precision, recall, localization error, and uncertainty calibration",
+    "Explicit model version and evidence provenance in every result"
+  ],
+  "currentProductionModel": {
+    "id": "mediapipe-efficientdet-lite0-int8-coco-v1",
+    "scope": "GENERIC_COCO_OBJECT_DETECTION_ONLY",
+    "refereeDecisionModel": false
+  }
+}
