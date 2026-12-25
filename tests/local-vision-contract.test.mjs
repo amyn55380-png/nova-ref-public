@@ -93,6 +93,9 @@ test("one-tap local pipeline verifies evidence before running any on-device infe
   assert.match(intake, /frameProgress/);
   assert.match(intake, /frameStatus === 'partial'/);
   assert.match(intake, /completed: collected.length/);
+  assert.match(intake, /retryFrameExtraction/);
+  assert.match(intake, /setExtractionAttempt\(\(attempt\) => attempt \+ 1\)/);
+  assert.match(intake, /إعادة محاولة استخراج الإطارات محليًا/);
   assert.match(intake, /حتى 48 إطار معاينة/);
   assert.doesNotMatch(intake, /حتى ست صور معاينة/);
   assert.ok(intake.includes("duration * (index + 0.5) / sampleCount"));
