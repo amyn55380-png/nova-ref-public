@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+APP_GRADLE="android/app/build.gradle"
+TEST_SOURCE="tests/android/LocalVisionRuntimeSmokeTest.kt"
+TEST_DEST="android/app/src/androidTest/java/com/novaref/vision/LocalVisionRuntimeSmokeTest.kt"
+
+test -s "$APP_GRADLE"
+test -s "$TEST_SOURCE"
+
+python3 <<'PY'
+from pathlib import Path
+import re
+
+path = Path("android/app/build.gradle")
+text = path.read_text()
+runner = 'testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"'
+
+if runner not in text:
+    matches = list(re.finditer(r"defaultConfig\\s*\\{", text))
+    if len(matches) != 1:
+        raise SystemExit(f"Expected exactly one app defaultConfig block; found {len(matches)}")
+    match = matches[0]
+    text = text[:match.end()] + "\\n        " + runner + text[match.end():]
+
+dependencies = [
+    'androidTestImplementation "androidx.test:runner:1.6.2"',
+    'androidTestImplementation "androidx.test:rules:1.6.1"',
+    'androidTestImplementation "androidx.test.ext:junit:1.2.1"',
+    'androidTestImplementation "androidx.test:core:1.6.1"',
+]
+for dependency in dependencies:
+    if dependency not in text:
+        blocks = list(re.finditer(r"(?m)^dependencies\\s*\\{", text))
+        if len(blocks) != 1:
+            raise SystemExit(f"Expected exactly one app dependencies block; found {len(blocks)}")
+        match = blocks[0]
+        text = text[:match.end()] + "\\n    " + dependency + text[match.end():]
+
+path.write_text(text)
+PY
+
+mkdir -p "$(dirname "$TEST_DEST")"
+cp "$TEST_SOURCE" "$TEST_DEST"
+
+grep -Fq 'androidx.test.runner.AndroidJUnitRunner' "$APP_GRADLE"
+grep -Fq 'androidx.test.ext:junit:1.2.1' "$APP_GRADLE"
+test -s "$TEST_DEST"
+echo "Prepared Android instrumented smoke test; it uses only an in-memory synthetic bitmap."
