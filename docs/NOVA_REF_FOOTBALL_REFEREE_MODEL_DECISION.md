@@ -122,3 +122,29 @@ A model is not "integrated" until all of the following pass:
 ### Current decision
 
 No candidate is integrated in this change. The next safe technical gate is a model-artifact intake manifest and Android conversion benchmark, with an explicit NOT_APPROVED state until every deployment and license gate is satisfied. The existing generic COCO model remains the only bundled detector and stays observation-only.
+
+## Android candidate benchmark protocol
+
+No candidate model may be approved based on a model-card demo alone. The benchmark must be run with the exact pinned artifact that would ship in the APK.
+
+### Dataset and annotation
+- Build a rights-cleared, locally stored evaluation set; never download or upload users' match clips.
+- Split by match, not by adjacent frames, to prevent near-duplicate leakage.
+- Have two qualified annotators label ball, player, referee, goalkeeper boxes and visibility/occlusion; adjudicate disagreements.
+- Keep a separate incident set for later referee-law research; object detections alone are not referee decisions.
+
+### Device protocol
+- Record device model, Android API, RAM, ABI, model artifact SHA-256, runtime and app build commit.
+- Run airplane-mode cold start and warm start; verify no runtime model download or network request.
+- Measure per-frame latency (p50/p95), peak memory, sustained thermal behavior, battery use, dropped frames, and crash rate over repeated runs.
+- Repeat on a lower-memory supported device before declaring compatibility.
+
+### Metrics and acceptance
+- Report per-class precision/recall and AP at stated IoU thresholds, ball-center localization error, and false positives per minute.
+- Report results separately for broadcast wide shots, close-ups, occlusion, motion blur, low resolution, and camera cuts.
+- Define thresholds before testing; do not tune on the held-out test split.
+- Publish sample counts, confidence intervals, failure examples, and limitations.
+- A pass only permits a perception-model release review. It does not authorize referee verdicts; incident-specific legal reasoning requires a separate validated evidence system and expert adjudication.
+
+### Current measurement state
+All candidate Android measurements remain NOT RUN. No latency, accuracy, battery, or memory figures are claimed.
