@@ -17,7 +17,7 @@ export type LocalAnalysisFrame = {
   detections: LocalFrameDetectionResult['detections'];
 };
 
-export type LocalAnalysisRecord = {
+export type LocalAnalysisRecord = {\n  performance?: { measuredFrames: number; totalInferenceMs: number; meanInferenceMs: number; p50InferenceMs: number; p95InferenceMs: number; pipelineElapsedMs: number; sampledInferenceFps: number | null; scope: 'SAMPLED_LOCAL_ANDROID_INFERENCE_ONLY' };
   schemaVersion: 1;
   id: string;
   evidenceId: string;
@@ -93,7 +93,7 @@ export async function saveLocalAnalysis(input: {
     frameCount: frames.length,
     detectionCount: frames.reduce((sum, frame) => sum + frame.detections.length, 0),
     frames,
-    ...(input.temporalTracking ? { temporalTracking: input.temporalTracking } : {}),
+    ...(input.temporalTracking ? { temporalTracking: input.temporalTracking } : {}),\n    ...(input.performance ? { performance: input.performance } : {}),
     failureCode: null,
     limitations: [
       'A bounded, evenly-spaced sample of up to 48 frames across the clip was processed; this is not exhaustive frame-by-frame decoding and may miss brief events between samples.',
