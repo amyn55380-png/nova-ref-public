@@ -7,18 +7,22 @@ const nativeModule = readFileSync(new URL("../modules/nova-ref-vision/android/sr
 
 test("football model candidate stays blocked until deployment evidence is complete", () => {
   assert.equal(manifest.productionApproval, "NOT_APPROVED");
-  assert.equal(manifest.candidate.status, "RESEARCH_CANDIDATE_ONLY");
-  assert.equal(manifest.candidate.artifactSha256, null);
+  assert.equal(manifest.candidate.status, "BLOCKED_LICENSE_AND_ANDROID_VALIDATION");
+  assert.equal(manifest.candidate.sourceRevision, "101de28");
+  assert.equal(manifest.candidate.artifactSha256, "05ee5d6c1ed37d92b0425a4d98cbb656bd71869860615590dbfaae913d75087f");
+  assert.equal(manifest.candidate.artifactBytes, 53140901);
+  assert.equal(manifest.candidate.dependencyLicenseAudit, "CONFLICT_UNRESOLVED");
+  assert.equal(manifest.candidate.redistributionRights, "NOT_VERIFIED");
   assert.equal(manifest.candidate.androidRuntime, null);
   assert.equal(manifest.candidate.heldOutBenchmark, "NOT_RUN");
-  assert.ok(manifest.candidate.blockers.length >= 5);
+  assert.ok(manifest.candidate.blockers.length >= 6);
 });
 
 test("candidate intake does not silently replace the current generic detector", () => {
   assert.equal(manifest.currentProductionModel.refereeDecisionModel, false);
   assert.match(nativeModule, /mediapipe-efficientdet-lite0-int8-coco-v1/);
   assert.match(nativeModule, /GENERIC_COCO_OBJECT_DETECTION_ONLY/);
-  assert.match(nativeModule, /refereeDecisionModel\" to false/);
+  assert.match(nativeModule, /refereeDecisionModel\\" to false/);
 });
 
 test("candidate intake preserves local-only media policy and forbids runtime downloads", () => {
@@ -26,4 +30,10 @@ test("candidate intake preserves local-only media policy and forbids runtime dow
   assert.equal(manifest.privacy.runtimeDownloads, false);
   assert.equal(manifest.privacy.remoteInference, false);
   assert.equal(manifest.privacy.remoteTelemetry, false);
+});
+
+test("candidate cannot be promoted while license conflict or security review is unresolved", () => {
+  assert.ok(manifest.candidate.blockers.some((item) => item.includes("Apache-2.0") && item.includes("AGPL-3.0")));
+  assert.ok(manifest.requiredBeforeApproval.some((item) => item.includes("no-secrets isolated environment")));
+  assert.equal(manifest.productionApproval, "NOT_APPROVED");
 });
