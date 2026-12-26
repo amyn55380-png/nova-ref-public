@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useRef,useState} from 'react';
+import {useCallback,useEffect,useRef,useState,type ComponentRef} from 'react';
 import {ActivityIndicator,Image,RefreshControl,ScrollView,Text,TouchableOpacity,View} from 'react-native';
 import {useFocusEffect,Link} from 'expo-router';
 import {listLocalEvidence,verifyLocalEvidence,type SavedEvidenceFrame,type SavedEvidenceSummary} from '../../src/evidence/localEvidenceStore';
@@ -46,7 +46,7 @@ export default function AnalysisRoomScreen(){
  const [modelStatus,setModelStatus]=useState<LocalVisionStatus|null>(null);
  const [visionResults,setVisionResults]=useState<VisionFrameResult[]>([]);
  const [activeTimelineFrame,setActiveTimelineFrame]=useState<string|null>(null);
- const scrollRef=useRef<ScrollView|null>(null);
+ const scrollRef=useRef<ComponentRef<typeof ScrollView>|null>(null);
  const frameOffsetsRef=useRef<Record<string,number>>({});
  const [visionBusy,setVisionBusy]=useState(false);
  const [pipelinePhase,setPipelinePhase]=useState<PipelinePhase>('idle');
