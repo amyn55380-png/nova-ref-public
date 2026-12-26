@@ -2,7 +2,7 @@
   "expo": {
     "name": "NOVA REF",
     "slug": "nova-ref",
-    "version": "2.0.2",
+    "version": "2.0.3",
     "orientation": "portrait",
     "scheme": "novaref",
     "userInterfaceStyle": "dark",
