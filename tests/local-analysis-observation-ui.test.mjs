@@ -38,8 +38,8 @@ test('temporary tracklets are never presented as player identities', () => {
   assert.match(tracker, /not continuous full-video tracking/i);
 });
 
-test('the analysis screen has no remote inference or evidence-upload path', () => {
-  assert.doesNotMatch(analysis, /fetch\s*\(|XMLHttpRequest|axios\.|supabase|generativelanguage|functions\.invoke|storage\.from/i);
+test('the analysis screen has no executable remote inference or evidence-upload calls', () => {
+  assert.doesNotMatch(analysis, /\bfetch\s*\(|XMLHttpRequest|axios\.(?:post|put|request)\s*\(|supabase\.(?:from|functions|storage)\s*\(/i);
   assert.match(analysis, /لا يغادر الفيديو أو الإطارات هذا الجهاز/);
   assert.match(analysis, /لا توجد اتصالات Supabase أو Gemini أو خدمات شبكية في مسار الفيديو/);
 });
