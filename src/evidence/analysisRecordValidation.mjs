@@ -74,6 +74,22 @@ export function validateStoredAnalysisRecord(record, expectedFileName) {
   if (!['OBJECT_DETECTION_COMPLETED', 'INSUFFICIENT_EVIDENCE', 'FAILED'].includes(record.status)) {
     return failure('INVALID_RECORD_STATUS');
   }
+  if (record.incidentReview !== undefined) {
+    const review = record.incidentReview;
+    const incidentTypes = ['OFFSIDE', 'FOUL', 'HANDBALL', 'PENALTY', 'GOAL_VALIDITY', 'VIOLENT_CONDUCT', 'DOGSO', 'BALL_OUT', 'OTHER'];
+    const readinessStatuses = ['EVIDENCE_INTEGRITY_FAILED', 'INSUFFICIENT_EVIDENCE', 'OFFSIDE_GEOMETRY_NOT_VERIFIABLE', 'REFEREE_MODEL_NOT_VALIDATED', 'REVIEW_READY'];
+    if (!review || typeof review !== 'object' ||
+        !incidentTypes.includes(review.incidentType) ||
+        !readinessStatuses.includes(review.readinessStatus) ||
+        !Array.isArray(review.reasons) || !review.reasons.every(item => typeof item === 'string') ||
+        !Array.isArray(review.missingEvidence) || !review.missingEvidence.every(item => typeof item === 'string') ||
+        review.decision !== 'NO_AUTOMATED_REFEREE_VERDICT' ||
+        review.verdictPermitted !== false ||
+        review.humanReviewRequired !== true ||
+        !Number.isFinite(Date.parse(review.evaluatedAt ?? ''))) {
+      return failure('INVALID_STORED_INCIDENT_REVIEW');
+    }
+  }
   if (record.decisionStatus !== 'REFEREE_MODEL_NOT_VALIDATED' ||
       record.refereeDecisionIssued !== false ||
       record.modelScope !== 'GENERIC_COCO_OBJECT_DETECTION_ONLY') {
