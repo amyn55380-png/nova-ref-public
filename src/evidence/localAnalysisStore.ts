@@ -26,6 +26,16 @@ export type LocalAnalysisRecord = {
   createdAt: string;
   status: 'OBJECT_DETECTION_COMPLETED' | 'INSUFFICIENT_EVIDENCE' | 'FAILED';
   decisionStatus: 'REFEREE_MODEL_NOT_VALIDATED';
+  incidentReview?: {
+    incidentType: 'OFFSIDE' | 'FOUL' | 'HANDBALL' | 'PENALTY' | 'GOAL_VALIDITY' | 'VIOLENT_CONDUCT' | 'DOGSO' | 'BALL_OUT' | 'OTHER';
+    readinessStatus: 'EVIDENCE_INTEGRITY_FAILED' | 'INSUFFICIENT_EVIDENCE' | 'OFFSIDE_GEOMETRY_NOT_VERIFIABLE' | 'REFEREE_MODEL_NOT_VALIDATED' | 'REVIEW_READY';
+    reasons: string[];
+    missingEvidence: string[];
+    decision: 'NO_AUTOMATED_REFEREE_VERDICT';
+    verdictPermitted: false;
+    humanReviewRequired: true;
+    evaluatedAt: string;
+  };
   modelId: string | null;
   modelScope: 'GENERIC_COCO_OBJECT_DETECTION_ONLY';
   refereeDecisionIssued: false;
@@ -53,6 +63,7 @@ function recordFile(id: string) {
 
 export async function saveLocalAnalysis(input: {
   evidenceId: string;
+  incidentReview?: LocalAnalysisRecord['incidentReview'];
   sourceVideoSha256: string;
   temporalTracking?: TemporalTracklets;
   performance?: FramePerformanceSummary;
@@ -88,6 +99,7 @@ export async function saveLocalAnalysis(input: {
     createdAt: new Date().toISOString(),
     status: 'OBJECT_DETECTION_COMPLETED',
     decisionStatus: 'REFEREE_MODEL_NOT_VALIDATED',
+    ...(input.incidentReview ? { incidentReview: input.incidentReview } : {}),
     modelId: input.frames[0]?.result.modelId ?? null,
     modelScope: 'GENERIC_COCO_OBJECT_DETECTION_ONLY',
     refereeDecisionIssued: false,
