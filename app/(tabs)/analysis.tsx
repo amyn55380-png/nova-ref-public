@@ -60,12 +60,14 @@ export default function AnalysisRoomScreen(){
   const reconciliation=reconcileEvidenceSelection(
    found.map(item=>item.id),
    knownEvidenceIdsRef.current===null?null:[...knownEvidenceIdsRef.current],
-   selected,
+   null,
   );
   knownEvidenceIdsRef.current=new Set(reconciliation.knownIds);
-  // listLocalEvidence is newest-first; a newly added case takes focus, while
-  // an existing manual selection is preserved when no new case was added.
-  setSelected(reconciliation.selectedId);
+  // Use the functional state value: load is intentionally stable and must not
+  // capture a stale selection from the first render.
+  setSelected(current=>reconciliation.addedIds.length>0
+   ?reconciliation.addedIds[0]
+   :current&&found.some(item=>item.id===current)?current:found[0]?.id??null);
   setItems(found);setError('');
  }catch(e){setError(e instanceof Error?e.message:'تعذر قراءة أرشيف الأدلة المحلي.');}finally{setLoading(false);}},[]);
  useEffect(()=>{void load();void getLocalVisionStatus().then(setModelStatus);},[load]);
