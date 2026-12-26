@@ -46,6 +46,7 @@ export default function AnalysisRoomScreen(){
  const [visionResults,setVisionResults]=useState<VisionFrameResult[]>([]);
  const [visionBusy,setVisionBusy]=useState(false);
  const [pipelinePhase,setPipelinePhase]=useState<PipelinePhase>('idle');
+ const [failedPhase,setFailedPhase]=useState<PipelinePhase|null>(null);
  const [visionProgress,setVisionProgress]=useState(0);
  const [savedAnalysisId,setSavedAnalysisId]=useState<string|null>(null);
  const [temporalTrackCount,setTemporalTrackCount]=useState(0);
@@ -88,12 +89,13 @@ export default function AnalysisRoomScreen(){
   ...(incidentType==='OFFSIDE'?{offside:{cameraCalibrationVerified:false,pitchPlaneMappingVerified:false,ballContactMomentVerified:false,secondLastOpponentContextVerified:false,relevantBodyPartsVisible:false,measurementUncertaintyWithinTolerance:false}}:{}),
  }):null;
  const readinessView=describeDecisionReadiness(readiness);
- const chooseEvidence=(id:string)=>{if(visionBusy)return;setSelected(id);setAudit('idle');setIntegrity(null);setVisionResults([]);setVisionProgress(0);setSavedAnalysisId(null);setTemporalTrackCount(0);setPerformanceSummary(null);setError('');};
+ const chooseEvidence=(id:string)=>{if(visionBusy)return;setSelected(id);setAudit('idle');setIntegrity(null);setVisionResults([]);setVisionProgress(0);setSavedAnalysisId(null);setTemporalTrackCount(0);setPerformanceSummary(null);setFailedPhase(null);setError('');};
  const runAutomaticLocalPipeline=async()=>{
   if(!current||visionBusy||audit==='running')return;
   const pipelineStartedAt=Date.now();
+  let activePhase:PipelinePhase='verifying';
   cancelRequestedRef.current=false;
-  setAudit('running');setIntegrity(null);setVisionBusy(true);setPipelinePhase('verifying');setVisionResults([]);setVisionProgress(0);setSavedAnalysisId(null);setTemporalTrackCount(0);setPerformanceSummary(null);setError('');
+  setAudit('running');setIntegrity(null);setVisionBusy(true);setPipelinePhase('verifying');setFailedPhase(null);setVisionResults([]);setVisionProgress(0);setSavedAnalysisId(null);setTemporalTrackCount(0);setPerformanceSummary(null);setError('');
   try{
    // Integrity is a hard precondition: never run inference on altered or incomplete evidence.
    const valid=await verifyLocalEvidence(current.id);
@@ -104,7 +106,7 @@ export default function AnalysisRoomScreen(){
    if(cancelRequestedRef.current)throw new Error('ANALYSIS_CANCELLED_BY_USER');
    if(!status.modelAvailable)throw new Error('LOCAL_MODEL_UNAVAILABLE: نموذج الرصد المحلي غير متاح في هذه النسخة.');
    if(current.frames.length===0)throw new Error('NO_SAVED_FRAMES: لا توجد إطارات محفوظة قابلة للرصد.');
-   setPipelinePhase('detecting');
+   activePhase='detecting';setPipelinePhase('detecting');
    const completed:VisionFrameResult[]=[];
    for(let index=0;index<current.frames.length;index+=1){
     if(cancelRequestedRef.current)throw new Error('ANALYSIS_CANCELLED_BY_USER');
@@ -116,13 +118,13 @@ export default function AnalysisRoomScreen(){
     setVisionProgress(index+1);
    }
    if(cancelRequestedRef.current)throw new Error('ANALYSIS_CANCELLED_BY_USER');
-   setPipelinePhase('tracking');
+   activePhase='tracking';setPipelinePhase('tracking');
    const temporalTracking=buildTemporalTracklets(completed.map(({frame,result},index)=>({index:index+1,timestampSeconds:frame.timestampSeconds,timestampBasis:frame.timestampBasis,detections:result.detections})));
    setTemporalTrackCount(temporalTracking.tracks.length);
    const performance=summarizeFramePerformance(completed.map(item=>item.result.inferenceMs),Date.now()-pipelineStartedAt);
    setPerformanceSummary(performance);
    if(cancelRequestedRef.current)throw new Error('ANALYSIS_CANCELLED_BY_USER');
-   setPipelinePhase('saving');
+   activePhase='saving';setPipelinePhase('saving');
    // Persist a conservative incident-specific readiness snapshot with the local record.
    // Current generic COCO detections cannot verify the incident moment, view obstruction,
    // specialist model, or calibrated referee criteria; therefore this must abstain.
@@ -165,9 +167,10 @@ export default function AnalysisRoomScreen(){
     sourceVideoSha256:current.sha256,
     frames:completed.map(({frame,result})=>({imageFileName:frame.imageFileName,timestampSeconds:frame.timestampSeconds,timestampBasis:frame.timestampBasis,sha256:frame.sha256,result})),
    });
-   setSavedAnalysisId(saved.id);
+   setSavedAnalysisId(saved.id);setFailedPhase(null);
   }catch(e){
    const message=e instanceof Error?e.message:'تعذر إكمال مسار التحليل المحلي.';
+   setFailedPhase(activePhase);
    setError(message==='ANALYSIS_CANCELLED_BY_USER'?'تم إيقاف الرصد بأمان. لم يتم حفظ نتيجة جزئية على أنها مكتملة.':message);
   }finally{cancelRequestedRef.current=false;setVisionBusy(false);setPipelinePhase('idle');}
  };
@@ -231,7 +234,15 @@ export default function AnalysisRoomScreen(){
    <Stage number="05" title="تصنيف الواقعة والتحليل القانوني" subtitle="متوقف: لا يوجد بعد نموذج متخصص مُتحقق منه لقرارات التحكيم." state="blocked"/>
    {audit==='passed'?<Text style={{color:C.mint,fontSize:12,fontWeight:'800'}}>نجح فحص سلامة النسخة المحلية قبل الرصد.</Text>:null}
    {audit==='failed'?<Text style={{color:C.red,fontSize:12,fontWeight:'800'}}>فشل شرط سلامة الأدلة أو أحد متطلبات التحليل. لا يصدر قرار تحكيمي.</Text>:null}
-   {!!error?<Text style={{color:C.amber,fontSize:11,lineHeight:18}}>{error}</Text>:null}
+   {!!error?<View style={{backgroundColor:'#261D16',borderColor:'#70522E',borderWidth:1,borderRadius:12,padding:12,gap:9}}>
+    <Text style={{color:C.amber,fontSize:11,fontWeight:'900'}}>تعذر إكمال المحاولة / ANALYSIS ATTEMPT NEEDS RETRY</Text>
+    <Text accessibilityLiveRegion="polite" style={{color:C.white,fontSize:11,lineHeight:18}}>{error}</Text>
+    {failedPhase?<Text style={{color:C.muted,fontSize:9}}>توقفت المحاولة عند: {failedPhase==='verifying'?'التحقق من سلامة الأدلة':failedPhase==='detecting'?'الرصد المحلي للإطارات':failedPhase==='tracking'?'تنظيم الرصد الزمني':'حفظ سجل التحليل'}.</Text>:null}
+    <TouchableOpacity accessibilityRole="button" disabled={!modelStatus?.modelAvailable||visionBusy||current.frames.length===0} onPress={()=>void runPipelineRef.current()} style={{backgroundColor:'#6A4A25',borderRadius:10,padding:12,alignItems:'center',opacity:!modelStatus?.modelAvailable||visionBusy||current.frames.length===0?0.5:1}}>
+     <Text style={{color:C.white,fontWeight:'900'}}>إعادة المحاولة من البداية / RETRY SAFELY</Text>
+    </TouchableOpacity>
+    <Text style={{color:C.muted,fontSize:9}}>تبدأ المحاولة من فحص SHA-256 مجددًا ولا تستكمل إطارًا جزئيًا باعتباره نتيجة مكتملة.</Text>
+   </View>:null}
    <Text style={{color:C.muted,fontSize:10,lineHeight:17}}>بصمة المصدر المسجلة: {current.sha256}</Text>
   </View>
   <View style={[panel,{borderColor:modelStatus?.modelAvailable?'#32645D':'#57452A'}]}>
