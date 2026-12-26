@@ -9,6 +9,7 @@ import {buildTemporalTracklets,summarizeFramePerformance} from '../../src/vision
 import {evaluateDecisionReadiness, type IncidentType} from '../../src/referee/decisionEvidenceGate.mjs';
 import {describeDecisionReadiness, localizeEvidenceRequirement, localizeReadinessReason} from '../../src/referee/readinessPresentation.mjs';
 import {reconcileEvidenceSelection} from '../../src/evidence/newEvidenceSelection.mjs';
+import {buildEvidenceTimelineEntries} from '../../src/evidence/evidenceTimeline.mjs';
 
 const C={bg:'#070B14',surface:'#0D1625',panel:'#111E30',line:'#263B56',mint:'#75E2CF',cyan:'#6ABCEB',white:'#F3F7FC',muted:'#9EADC2',amber:'#F0C77A',red:'#F08E8E'};
 type AuditState='idle'|'running'|'passed'|'failed';
@@ -44,6 +45,9 @@ export default function AnalysisRoomScreen(){
  const [error,setError]=useState('');
  const [modelStatus,setModelStatus]=useState<LocalVisionStatus|null>(null);
  const [visionResults,setVisionResults]=useState<VisionFrameResult[]>([]);
+ const [activeTimelineFrame,setActiveTimelineFrame]=useState<string|null>(null);
+ const scrollRef=useRef<ScrollView|null>(null);
+ const frameOffsetsRef=useRef<Record<string,number>>({});
  const [visionBusy,setVisionBusy]=useState(false);
  const [pipelinePhase,setPipelinePhase]=useState<PipelinePhase>('idle');
  const [failedPhase,setFailedPhase]=useState<PipelinePhase|null>(null);
@@ -89,13 +93,13 @@ export default function AnalysisRoomScreen(){
   ...(incidentType==='OFFSIDE'?{offside:{cameraCalibrationVerified:false,pitchPlaneMappingVerified:false,ballContactMomentVerified:false,secondLastOpponentContextVerified:false,relevantBodyPartsVisible:false,measurementUncertaintyWithinTolerance:false}}:{}),
  }):null;
  const readinessView=describeDecisionReadiness(readiness);
- const chooseEvidence=(id:string)=>{if(visionBusy)return;setSelected(id);setAudit('idle');setIntegrity(null);setVisionResults([]);setVisionProgress(0);setSavedAnalysisId(null);setTemporalTrackCount(0);setPerformanceSummary(null);setFailedPhase(null);setError('');};
+ const chooseEvidence=(id:string)=>{if(visionBusy)return;setSelected(id);setAudit('idle');setIntegrity(null);setActiveTimelineFrame(null);frameOffsetsRef.current={};setVisionResults([]);setVisionProgress(0);setSavedAnalysisId(null);setTemporalTrackCount(0);setPerformanceSummary(null);setFailedPhase(null);setError('');};
  const runAutomaticLocalPipeline=async()=>{
   if(!current||visionBusy||audit==='running')return;
   const pipelineStartedAt=Date.now();
   let activePhase:PipelinePhase='verifying';
   cancelRequestedRef.current=false;
-  setAudit('running');setIntegrity(null);setVisionBusy(true);setPipelinePhase('verifying');setFailedPhase(null);setVisionResults([]);setVisionProgress(0);setSavedAnalysisId(null);setTemporalTrackCount(0);setPerformanceSummary(null);setError('');
+  setAudit('running');setIntegrity(null);setVisionBusy(true);setPipelinePhase('verifying');setFailedPhase(null);setActiveTimelineFrame(null);frameOffsetsRef.current={};setVisionResults([]);setVisionProgress(0);setSavedAnalysisId(null);setTemporalTrackCount(0);setPerformanceSummary(null);setError('');
   try{
    // Integrity is a hard precondition: never run inference on altered or incomplete evidence.
    const valid=await verifyLocalEvidence(current.id);
@@ -115,6 +119,7 @@ export default function AnalysisRoomScreen(){
     if(cancelRequestedRef.current)throw new Error('ANALYSIS_CANCELLED_BY_USER');
     completed.push({frame,result});
     setVisionResults([...completed]);
+    if(index===0)setActiveTimelineFrame(frame.imageFileName);
     setVisionProgress(index+1);
    }
    if(cancelRequestedRef.current)throw new Error('ANALYSIS_CANCELLED_BY_USER');
@@ -194,7 +199,8 @@ export default function AnalysisRoomScreen(){
  const state=audit==='passed'?'passed':audit==='failed'?'failed':'pending';
  const stage04=visionResults.length===0?(modelStatus?.modelAvailable?'pending':'blocked'):(visionResults.length===current?.frames.length&&!visionBusy?'passed':'pending');
  const detectedCount=visionResults.reduce((sum,item)=>sum+item.result.detections.length,0);
- return <ScrollView style={{flex:1,backgroundColor:C.bg}} contentContainerStyle={{padding:19,paddingTop:56,paddingBottom:42,gap:16}} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={C.mint}/>}>
+ const timelineEntries=buildEvidenceTimelineEntries(visionResults.map(({frame,result})=>({imageFileName:frame.imageFileName,timestampSeconds:frame.timestampSeconds,timestampBasis:frame.timestampBasis,detections:result.detections})));
+ return <ScrollView ref={scrollRef} style={{flex:1,backgroundColor:C.bg}} contentContainerStyle={{padding:19,paddingTop:56,paddingBottom:42,gap:16}} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={C.mint}/>}>
   <View style={{gap:5}}><Text style={{color:C.mint,fontSize:10,fontWeight:'900',letterSpacing:2}}>NOVA REF / LOCAL ANALYSIS ROOM</Text><Text style={{color:C.white,fontSize:27,fontWeight:'900'}}>غرفة التحليل المحلية</Text><Text style={{color:C.muted,fontSize:12,lineHeight:20}}>مشاهدة الأدلة والرصد البصري على الهاتف. لا يغادر الفيديو أو الإطارات هذا الجهاز.</Text></View>
   <View style={{backgroundColor:'#102923',borderColor:'#32645D',borderWidth:1,borderRadius:16,padding:14,gap:5}}><Text style={{color:C.mint,fontWeight:'900'}}>LOCAL-ONLY EVIDENCE BOUNDARY</Text><Text style={{color:C.white,fontSize:11,lineHeight:19}}>يعمل الرصد داخل Android على الإطارات المحفوظة محليًا. لا توجد اتصالات Supabase أو Gemini أو خدمات شبكية في مسار الفيديو. الرصد العام ليس حكمًا تحكيميًا.</Text></View>
   <View style={panel}><Text style={{color:C.white,fontSize:16,fontWeight:'900'}}>اختيار ملف الأدلة / Select evidence</Text>
@@ -261,7 +267,20 @@ export default function AnalysisRoomScreen(){
    {performanceSummary?<View style={{backgroundColor:'#0B1422',borderRadius:12,padding:12,gap:5}}><Text style={{color:C.cyan,fontWeight:'900',fontSize:11}}>LOCAL PERFORMANCE · قياس هذه العينة</Text><Text style={{color:C.white,fontSize:11}}>متوسط الاستدلال: {performanceSummary.meanInferenceMs.toFixed(1)} ms · P95: {performanceSummary.p95InferenceMs.toFixed(1)} ms</Text><Text style={{color:C.white,fontSize:11}}>إجمالي زمن الاستدلال: {performanceSummary.totalInferenceMs.toFixed(1)} ms · زمن المسار: {performanceSummary.pipelineElapsedMs} ms</Text><Text style={{color:C.white,fontSize:11}}>معدل معالجة العينة: {performanceSummary.sampledInferenceFps?.toFixed(2)??'—'} إطار/ثانية · عدد الإطارات: {performanceSummary.measuredFrames}</Text><Text style={{color:C.muted,fontSize:9}}>قياس تشغيل محلي لهذه العينة والجهاز فقط؛ لا يمثل دقة النموذج أو أداء كل الهواتف.</Text></View>:null}
    {savedAnalysisId?<Link href="/(tabs)/report" style={{color:C.mint,fontWeight:'900'}}>فتح سجل التحليلات والتقارير المحلية ←</Link>:null}
   </View>
-  {visionResults.map(({frame,result},index)=><View key={frame.imageFileName} style={panel}>
+  {timelineEntries.length>0?<View style={[panel,{borderColor:'#31516C'}]}>
+   <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><View style={{gap:3}}><Text style={{color:C.cyan,fontSize:10,fontWeight:'900',letterSpacing:1}}>EVIDENCE TIMELINE / خط الأدلة الزمني</Text><Text style={{color:C.white,fontSize:16,fontWeight:'900'}}>انتقل مباشرة إلى أي إطار</Text></View><Text style={{color:C.muted,fontSize:10}}>{timelineEntries.length} إطار</Text></View>
+   <Text style={{color:C.muted,fontSize:10,lineHeight:17}}>الأوقات المعروضة هي أوقات استخراج الإطارات؛ قد تكون مطلوبة وليست توقيتًا فعليًا من مشغل الفيديو. اضغط على أي نقطة للانتقال إلى دليلها.</Text>
+   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8,paddingVertical:4}}>
+    {timelineEntries.map(entry=><TouchableOpacity key={entry.key} accessibilityRole="button" accessibilityState={{selected:activeTimelineFrame===entry.key}} onPress={()=>{setActiveTimelineFrame(entry.key);const y=frameOffsetsRef.current[entry.key];if(typeof y==='number')scrollRef.current?.scrollTo({y:Math.max(0,y-18),animated:true});}} style={{minWidth:104,borderWidth:1,borderColor:activeTimelineFrame===entry.key?C.mint:C.line,backgroundColor:activeTimelineFrame===entry.key?'#15302F':'#0B1422',borderRadius:12,padding:10,gap:5}}>
+     <Text style={{color:activeTimelineFrame===entry.key?C.mint:C.white,fontSize:11,fontWeight:'900'}}>إطار {entry.index}</Text>
+     <Text style={{color:C.cyan,fontSize:12,fontWeight:'900'}}>{entry.timestampSeconds.toFixed(2)} ث</Text>
+     <Text style={{color:entry.timestampBasis==='actual'?C.mint:C.amber,fontSize:8}}>{entry.timestampBasis==='actual'?'توقيت فعلي':'توقيت مطلوب'}</Text>
+     <Text style={{color:C.muted,fontSize:9}}>{entry.detectionCount} رصد عام</Text>
+    </TouchableOpacity>)}
+   </ScrollView>
+   <View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}><Text style={{color:C.mint,fontSize:9}}>● توقيت فعلي</Text><Text style={{color:C.amber,fontSize:9}}>● توقيت مطلوب</Text><Text style={{color:C.muted,fontSize:9}}>الرصد ليس حكمًا تحكيميًا</Text></View>
+  </View>:null}
+  {visionResults.map(({frame,result},index)=><View key={frame.imageFileName} onLayout={event=>{frameOffsetsRef.current[frame.imageFileName]=event.nativeEvent.layout.y;}} style={[panel,{borderColor:activeTimelineFrame===frame.imageFileName?C.mint:C.line}]}>
    <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Text style={{color:C.white,fontWeight:'900'}}>الإطار {index+1}</Text><View style={{alignItems:'flex-end',gap:2}}><Text style={{color:C.cyan,fontSize:10,fontWeight:'800'}}>{frame.timestampSeconds.toFixed(2)} ثانية</Text><Text style={{color:frame.timestampBasis==='actual'?C.mint:C.amber,fontSize:8,fontWeight:'800'}}>{frame.timestampBasis==='actual'?'توقيت فعلي من المشغل':'توقيت مطلوب للاستخراج'}</Text></View></View>
    <View style={{width:'100%',aspectRatio:frame.width/frame.height,position:'relative',overflow:'hidden',borderRadius:12,backgroundColor:'#03060B'}}>
     <Image source={{uri:frame.uri}} resizeMode="stretch" style={{width:'100%',height:'100%'}}/>
