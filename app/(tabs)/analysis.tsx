@@ -2,7 +2,7 @@ import {useCallback,useEffect,useRef,useState,type ComponentRef} from 'react';
 import {ActivityIndicator,Image,RefreshControl,ScrollView,Text,TouchableOpacity,View} from 'react-native';
 import {useFocusEffect,Link} from 'expo-router';
 import {listLocalEvidence,verifyLocalEvidence,type SavedEvidenceFrame,type SavedEvidenceSummary} from '../../src/evidence/localEvidenceStore';
-import {listLocalAnalyses} from '../../src/evidence/localAnalysisStore';
+import {listLocalAnalyses,type LocalAnalysisRecord} from '../../src/evidence/localAnalysisStore';
 import {detectLocalFrame,getLocalVisionStatus,type LocalFrameDetectionResult,type LocalVisionStatus} from '../../src/vision/localObjectDetection';
 import {saveLocalAnalysis} from '../../src/evidence/localAnalysisStore';
 import {buildTemporalTracklets,summarizeFramePerformance} from '../../src/vision/temporalDetectionTracker.mjs';
@@ -53,6 +53,7 @@ export default function AnalysisRoomScreen(){
  const [failedPhase,setFailedPhase]=useState<PipelinePhase|null>(null);
  const [visionProgress,setVisionProgress]=useState(0);
  const [savedAnalysisId,setSavedAnalysisId]=useState<string|null>(null);
+ const [savedAnalysis,setSavedAnalysis]=useState<LocalAnalysisRecord|null>(null);
  const [temporalTrackCount,setTemporalTrackCount]=useState(0);
  const [performanceSummary,setPerformanceSummary]=useState<ReturnType<typeof summarizeFramePerformance>|null>(null);
  const [incidentType,setIncidentType]=useState<IncidentType>('OFFSIDE');
@@ -83,8 +84,17 @@ export default function AnalysisRoomScreen(){
   if(previousSelectedRef.current===selected)return;
   previousSelectedRef.current=selected;
   setAudit('idle');setIntegrity(null);setActiveTimelineFrame(null);frameOffsetsRef.current={};
-  setVisionResults([]);setVisionProgress(0);setSavedAnalysisId(null);setTemporalTrackCount(0);
+  setVisionResults([]);setVisionProgress(0);setSavedAnalysisId(null);setSavedAnalysis(null);setTemporalTrackCount(0);
   setPerformanceSummary(null);setFailedPhase(null);setError('');
+ },[selected]);
+ useEffect(()=>{
+  if(!selected){setSavedAnalysis(null);return;}
+  let active=true;
+  void listLocalAnalyses().then(records=>{
+   if(!active)return;
+   setSavedAnalysis(records.find(record=>record.evidenceId===selected)??null);
+  }).catch(()=>{if(active)setSavedAnalysis(null);});
+  return()=>{active=false;};
  },[selected]);
  const readiness=current&&integrity!==null?evaluateDecisionReadiness({
   incidentType,
@@ -207,7 +217,10 @@ export default function AnalysisRoomScreen(){
  const state=audit==='passed'?'passed':audit==='failed'?'failed':'pending';
  const stage04=visionResults.length===0?(modelStatus?.modelAvailable?'pending':'blocked'):(visionResults.length===current?.frames.length&&!visionBusy?'passed':'pending');
  const detectedCount=visionResults.reduce((sum,item)=>sum+item.result.detections.length,0);
- const timelineEntries=buildEvidenceTimelineEntries(visionResults.map(({frame,result})=>({imageFileName:frame.imageFileName,timestampSeconds:frame.timestampSeconds,timestampBasis:frame.timestampBasis,detections:result.detections})));
+ const timelineFrames=visionResults.length>0
+  ?visionResults.map(({frame,result})=>({imageFileName:frame.imageFileName,timestampSeconds:frame.timestampSeconds,timestampBasis:frame.timestampBasis,detections:result.detections}))
+  :savedAnalysis?.frames??[];
+ const timelineEntries=buildEvidenceTimelineEntries(timelineFrames);
  return <ScrollView ref={scrollRef} style={{flex:1,backgroundColor:C.bg}} contentContainerStyle={{padding:19,paddingTop:56,paddingBottom:42,gap:16}} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={C.mint}/>}>
   <View style={{gap:5}}><Text style={{color:C.mint,fontSize:10,fontWeight:'900',letterSpacing:2}}>NOVA REF / LOCAL ANALYSIS ROOM</Text><Text style={{color:C.white,fontSize:27,fontWeight:'900'}}>غرفة التحليل المحلية</Text><Text style={{color:C.muted,fontSize:12,lineHeight:20}}>مشاهدة الأدلة والرصد البصري على الهاتف. لا يغادر الفيديو أو الإطارات هذا الجهاز.</Text></View>
   <View style={{backgroundColor:'#102923',borderColor:'#32645D',borderWidth:1,borderRadius:16,padding:14,gap:5}}><Text style={{color:C.mint,fontWeight:'900'}}>LOCAL-ONLY EVIDENCE BOUNDARY</Text><Text style={{color:C.white,fontSize:11,lineHeight:19}}>يعمل الرصد داخل Android على الإطارات المحفوظة محليًا. لا توجد اتصالات Supabase أو Gemini أو خدمات شبكية في مسار الفيديو. الرصد العام ليس حكمًا تحكيميًا.</Text></View>
