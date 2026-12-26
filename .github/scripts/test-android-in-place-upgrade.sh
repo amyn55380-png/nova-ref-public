@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PACKAGE="com.novaref.app"
+NEW_APK="$GITHUB_WORKSPACE/dist/NOVA-REF-2.0.2-release.apk"
+: "${PREVIOUS_APK:?PREVIOUS_APK is required}"
+: "${NOVA_REF_VERSION_CODE:?NOVA_REF_VERSION_CODE is required}"
+test -s "$PREVIOUS_APK"
+test -s "$NEW_APK"
+
+adb wait-for-device
+
+echo "Running MediaPipe instrumentation smoke test on a synthetic in-memory bitmap."
+./android/gradlew -p android :app:connectedDebugAndroidTest --no-daemon --stacktrace --max-workers=2
+
+# The debug test package is disposable. Remove it before installing the original
+# release-signed APK so the mandatory signature-preserving update test remains valid.
+adb uninstall "$PACKAGE" >/dev/null 2>&1 || true
+adb uninstall "$PACKAGE.test" >/dev/null 2>&1 || true
+adb wait-for-device
+
+echo "Installing previous signed NOVA REF release."
+adb install "$PREVIOUS_APK"
+adb shell monkey -p "$PACKAGE" 1 >/dev/null
+
+echo "Enabling root shell on disposable CI emulator to verify CE/DE data."
+adb root >/dev/null
+adb wait-for-device
+
+get_user_data_inodes() {
+  local ce de
+  ce="$(adb shell "stat -c %i /data/user/0/$PACKAGE" 2>/dev/null | tr -d '\r')"
+  de="$(adb shell "stat -c %i /data/user_de/0/$PACKAGE" 2>/dev/null | tr -d '\r')"
+  if ! [[ "$ce" =~ ^[0-9]+$ && "$de" =~ ^[0-9]+$ ]]; then
+    echo "ERROR: Could not read numeric CE/DE app-data directory inodes." >&2
+    echo "CE inode output: $ce" >&2
+    echo "DE inode output: $de" >&2
+    return 1
+  fi
+  printf '%s %s\n' "$ce" "$de"
+}
+
+DATA_INODES_BEFORE="$(get_user_data_inodes)"
+echo "Existing app data inodes before update (CE DE): $DATA_INODES_BEFORE"
+
+# Create a real app-owned sentinel in CE storage. Directory inode equality
+# alone does not prove that app-private file contents survived an update.
+# Query Package Manager's stable UID listing instead of parsing the
+# human-oriented dumpsys package output, whose userId field varies by Android
+# release and package state.
+APP_UID="$(adb shell pm list packages -U "$PACKAGE" | tr -d '\r' | awk -v package_name="$PACKAGE" '$1 == "package:" package_name { for (i = 2; i <= NF; i++) if ($i ~ /^uid:[0-9]+$/) { sub(/^uid:/, "", $i); print $i; exit } }')"
+if ! [[ "$APP_UID" =~ ^[0-9]+$ ]]; then
+  echo "ERROR: Could not determine installed app UID for the CE sentinel." >&2
+  echo "Package Manager UID listing:" >&2
+  adb shell pm list packages -U "$PACKAGE" >&2 || true
+  echo "Matching dumpsys package identity fields:" >&2
+  adb shell dumpsys package "$PACKAGE" | grep -E 'userId=|appId=|sharedUser' | head -n 20 >&2 || true
+  exit 1
+fi
+SENTINEL="/data/user/0/$PACKAGE/files/.nova-ref-in-place-upgrade-check"
+SENTINEL_CONTENT="NOVA-REF-UPGRADE-PRESERVATION-$NOVA_REF_VERSION_CODE"
+adb shell "mkdir -p /data/user/0/$PACKAGE/files && printf '%s' '$SENTINEL_CONTENT' > '$SENTINEL' && chown $APP_UID:$APP_UID '$SENTINEL' && chmod 600 '$SENTINEL'"
+SENTINEL_HASH_BEFORE="$(adb shell "sha256sum '$SENTINEL'" | awk '{print $1}' | tr -d '\r')"
+if ! [[ "$SENTINEL_HASH_BEFORE" =~ ^[a-fA-F0-9]{64}$ ]]; then
+  echo "ERROR: Could not verify the pre-update CE sentinel hash." >&2
+  exit 1
+fi
+
+echo "Applying new release with adb install -r; no uninstall or data-clear is performed."
+adb install -r "$NEW_APK"
+
+PACKAGE_STATE="$(adb shell dumpsys package "$PACKAGE" | tr -d '\r')"
+printf '%s\n' "$PACKAGE_STATE" | grep -Eq "versionCode=${NOVA_REF_VERSION_CODE}([[:space:]]|$)" || {
+  echo "ERROR: Installed package does not report expected versionCode $NOVA_REF_VERSION_CODE." >&2
+  printf '%s\n' "$PACKAGE_STATE" | grep -i 'versionCode' | head -n 10 >&2 || true
+  exit 1
+}
+
+DATA_INODES_AFTER="$(get_user_data_inodes)"
+echo "App data inodes after update (CE DE): $DATA_INODES_AFTER"
+[ "$DATA_INODES_AFTER" = "$DATA_INODES_BEFORE" ] || {
+  echo "ERROR: Android app data inode changed during the in-place update." >&2
+  exit 1
+}
+
+SENTINEL_HASH_AFTER="$(adb shell "sha256sum '$SENTINEL'" | awk '{print $1}' | tr -d '\r')"
+[ "$SENTINEL_HASH_AFTER" = "$SENTINEL_HASH_BEFORE" ] || {
+  echo "ERROR: App-private CE sentinel content did not survive the in-place update." >&2
+  exit 1
+}
+
+adb shell pm path "$PACKAGE"
+adb shell monkey -p "$PACKAGE" 1 >/dev/null
+echo "In-place update test passed: same package, unchanged CE/DE app-data inodes, preserved app-owned CE sentinel hash, verified original signing certificate, higher versionCode, and successful launch."

@@ -4,8 +4,8 @@ concurrency:
   cancel-in-progress: true
 on:
   push:
-    branches: [main, nova-ref-v2-bootstrap, nova-ref-v4-free-first]
-  # Run quality checks for pull requests targeting any branch.
+    branches: [main, nova-ref-v2-bootstrap, nova-ref-v4-free-first, feat/nova-ref-professional-workspace, feat/nova-ref-guided-incident-review, feat/nova-ref-zero-friction-local-intake, feat/nova-ref-local-only-port-main]
+  # Validate pull requests targeting any branch in this stacked feature workflow.
   pull_request:
   workflow_dispatch:
 jobs:
@@ -22,10 +22,28 @@ jobs:
         run: npx expo install --check
       - name: Run Expo Doctor
         run: npx expo-doctor
+      - name: Verify NOVA REF Android native module autolinking
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx expo-modules-autolinking resolve --platform android --json > /tmp/nova-ref-autolinking.json 2>/tmp/nova-ref-autolinking.stderr
+          node <<'NODE'
+          const fs = require('fs');
+          const resolved = JSON.parse(fs.readFileSync('/tmp/nova-ref-autolinking.json', 'utf8'));
+          if (!Array.isArray(resolved.modules)) throw new Error('Autolinking output has no modules array.');
+          const serialized = JSON.stringify(resolved.modules);
+          if (!serialized.includes('com.novaref.vision.NovaRefVisionModule')) {
+            throw new Error('NovaRefVisionModule was not discovered by Android Expo autolinking.');
+          }
+          console.log('NovaRefVisionModule discovered by Android Expo autolinking.');
+          NODE
+          if [ -s /tmp/nova-ref-autolinking.stderr ]; then sed -n '1,80p' /tmp/nova-ref-autolinking.stderr; fi
       - name: Verify evidence and citation guardrails
         run: npm run verify:analysis-flow
       - name: TypeScript check
         run: npm run typecheck
+      - name: Evidence privacy regression tests
+        run: npm run test:privacy
 
   backend:
     runs-on: ubuntu-latest
