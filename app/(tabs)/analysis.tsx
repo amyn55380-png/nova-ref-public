@@ -107,8 +107,43 @@ export default function AnalysisRoomScreen(){
    setPerformanceSummary(performance);
    if(cancelRequestedRef.current)throw new Error('ANALYSIS_CANCELLED_BY_USER');
    setPipelinePhase('saving');
+   // Persist a conservative incident-specific readiness snapshot with the local record.
+   // Current generic COCO detections cannot verify the incident moment, view obstruction,
+   // specialist model, or calibrated referee criteria; therefore this must abstain.
+   const incidentReviewResult=evaluateDecisionReadiness({
+    incidentType,
+    sourceIntegrityVerified:true,
+    usableFrameCount:completed.length,
+    sourceTimestampsVerified:completed.length>0&&completed.every(item=>item.frame.timestampBasis==='actual'),
+    relevantMomentVerified:false,
+    unobstructedRelevantView:false,
+    independentViewAvailable:false,
+    specializedModelValidated:false,
+    modelMatchesIncidentType:false,
+    modelCalibrationPassed:false,
+    humanReviewAvailable:true,
+    ...(incidentType==='OFFSIDE'?{offside:{
+     cameraCalibrationVerified:false,
+     pitchPlaneMappingVerified:false,
+     ballContactMomentVerified:false,
+     secondLastOpponentContextVerified:false,
+     relevantBodyPartsVisible:false,
+     measurementUncertaintyWithinTolerance:false,
+    }}:{}),
+   });
+   const incidentReview={
+    incidentType,
+    readinessStatus:incidentReviewResult.status,
+    reasons:[...incidentReviewResult.reasons],
+    missingEvidence:[...incidentReviewResult.missingEvidence],
+    decision:'NO_AUTOMATED_REFEREE_VERDICT' as const,
+    verdictPermitted:false as const,
+    humanReviewRequired:true as const,
+    evaluatedAt:new Date().toISOString(),
+   };
    const saved=await saveLocalAnalysis({
     evidenceId:current.id,
+    incidentReview,
     temporalTracking,
     performance,
     sourceVideoSha256:current.sha256,
