@@ -129,3 +129,51 @@ test('rejects unsupported labels and invalid normalized boxes in saved records',
   record.frames[0].detections[0].label = 'offside';
   assert.equal(validateStoredAnalysisRecord(record, 'analysis-123-abc.json').error, 'INVALID_STORED_DETECTION');
 });
+
+test('accepts a valid incident readiness snapshot without treating it as a verdict', async () => {
+  const { validateStoredAnalysisRecord } = await import('../src/evidence/analysisRecordValidation.mjs');
+  const record = storedRecord();
+  record.incidentReview = {
+    incidentType: 'OFFSIDE',
+    readinessStatus: 'OFFSIDE_GEOMETRY_NOT_VERIFIABLE',
+    reasons: ['OFFSIDE_GEOMETRY_REQUIREMENTS_NOT_MET'],
+    missingEvidence: ['verified camera calibration'],
+    decision: 'NO_AUTOMATED_REFEREE_VERDICT',
+    verdictPermitted: false,
+    humanReviewRequired: true,
+    evaluatedAt: '2026-12-26T12:00:00.000Z',
+  };
+  assert.deepEqual(validateStoredAnalysisRecord(record, 'analysis-123-abc.json'), { valid: true, error: null });
+});
+
+test('rejects any persisted incident snapshot that attempts to permit an automated verdict', async () => {
+  const { validateStoredAnalysisRecord } = await import('../src/evidence/analysisRecordValidation.mjs');
+  const record = storedRecord();
+  record.incidentReview = {
+    incidentType: 'FOUL',
+    readinessStatus: 'REVIEW_READY',
+    reasons: [],
+    missingEvidence: [],
+    decision: 'AUTOMATED_FOUL_VERDICT',
+    verdictPermitted: true,
+    humanReviewRequired: false,
+    evaluatedAt: '2026-12-26T12:00:00.000Z',
+  };
+  assert.equal(validateStoredAnalysisRecord(record, 'analysis-123-abc.json').error, 'INVALID_STORED_INCIDENT_REVIEW');
+});
+
+test('rejects unknown incident types and readiness statuses in saved snapshots', async () => {
+  const { validateStoredAnalysisRecord } = await import('../src/evidence/analysisRecordValidation.mjs');
+  const record = storedRecord();
+  record.incidentReview = {
+    incidentType: 'UNSUPPORTED',
+    readinessStatus: 'VERDICT_CONFIRMED',
+    reasons: [],
+    missingEvidence: [],
+    decision: 'NO_AUTOMATED_REFEREE_VERDICT',
+    verdictPermitted: false,
+    humanReviewRequired: true,
+    evaluatedAt: '2026-12-26T12:00:00.000Z',
+  };
+  assert.equal(validateStoredAnalysisRecord(record, 'analysis-123-abc.json').error, 'INVALID_STORED_INCIDENT_REVIEW');
+});
