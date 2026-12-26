@@ -2,7 +2,7 @@
 set -euo pipefail
 
 PACKAGE="com.novaref.app"
-NEW_APK="$GITHUB_WORKSPACE/dist/NOVA-REF-2.0.2-release.apk"
+NEW_APK="$GITHUB_WORKSPACE/dist/NOVA-REF-2.0.3-release.apk"
 : "${PREVIOUS_APK:?PREVIOUS_APK is required}"
 : "${NOVA_REF_VERSION_CODE:?NOVA_REF_VERSION_CODE is required}"
 test -s "$PREVIOUS_APK"
