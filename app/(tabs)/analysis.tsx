@@ -58,6 +58,7 @@ export default function AnalysisRoomScreen(){
  const [incidentType,setIncidentType]=useState<IncidentType>('OFFSIDE');
  const autoRunAttemptedRef=useRef<Set<string>>(new Set());
  const knownEvidenceIdsRef=useRef<Set<string>|null>(null);
+ const previousSelectedRef=useRef<string|null>(null);
  const cancelRequestedRef=useRef(false);
  const runPipelineRef=useRef<()=>Promise<void>>(async()=>{});
  const load=useCallback(async()=>{try{
@@ -78,6 +79,13 @@ export default function AnalysisRoomScreen(){
  useEffect(()=>{void load();void getLocalVisionStatus().then(setModelStatus);},[load]);
  useFocusEffect(useCallback(()=>{void load();void getLocalVisionStatus().then(setModelStatus);},[load]));
  const current=items.find(x=>x.id===selected)??null;
+ useEffect(()=>{
+  if(previousSelectedRef.current===selected)return;
+  previousSelectedRef.current=selected;
+  setAudit('idle');setIntegrity(null);setActiveTimelineFrame(null);frameOffsetsRef.current={};
+  setVisionResults([]);setVisionProgress(0);setSavedAnalysisId(null);setTemporalTrackCount(0);
+  setPerformanceSummary(null);setFailedPhase(null);setError('');
+ },[selected]);
  const readiness=current&&integrity!==null?evaluateDecisionReadiness({
   incidentType,
   sourceIntegrityVerified:integrity===true,
