@@ -8,6 +8,7 @@ import {saveLocalAnalysis} from '../../src/evidence/localAnalysisStore';
 import {buildTemporalTracklets,summarizeFramePerformance} from '../../src/vision/temporalDetectionTracker.mjs';
 import {evaluateDecisionReadiness, type IncidentType} from '../../src/referee/decisionEvidenceGate.mjs';
 import {describeDecisionReadiness, localizeEvidenceRequirement, localizeReadinessReason} from '../../src/referee/readinessPresentation.mjs';
+import {reconcileEvidenceSelection} from '../../src/evidence/newEvidenceSelection.mjs';
 
 const C={bg:'#070B14',surface:'#0D1625',panel:'#111E30',line:'#263B56',mint:'#75E2CF',cyan:'#6ABCEB',white:'#F3F7FC',muted:'#9EADC2',amber:'#F0C77A',red:'#F08E8E'};
 type AuditState='idle'|'running'|'passed'|'failed';
@@ -56,21 +57,15 @@ export default function AnalysisRoomScreen(){
  const runPipelineRef=useRef<()=>Promise<void>>(async()=>{});
  const load=useCallback(async()=>{try{
   const found=await listLocalEvidence();
-  const known=knownEvidenceIdsRef.current;
-  if(known===null){
-   knownEvidenceIdsRef.current=new Set(found.map(item=>item.id));
-   setSelected(current=>current&&found.some(item=>item.id===current)?current:found[0]?.id??null);
-  }else{
-   const added=found.filter(item=>!known.has(item.id));
-   for(const item of found)known.add(item.id);
-   if(added.length>0){
-    // listLocalEvidence is newest-first; select the newest newly saved case so
-    // the analysis screen automatically starts the clip the user just added.
-    setSelected(added[0].id);
-   }else{
-    setSelected(current=>current&&found.some(item=>item.id===current)?current:found[0]?.id??null);
-   }
-  }
+  const reconciliation=reconcileEvidenceSelection(
+   found.map(item=>item.id),
+   knownEvidenceIdsRef.current===null?null:[...knownEvidenceIdsRef.current],
+   selected,
+  );
+  knownEvidenceIdsRef.current=new Set(reconciliation.knownIds);
+  // listLocalEvidence is newest-first; a newly added case takes focus, while
+  // an existing manual selection is preserved when no new case was added.
+  setSelected(reconciliation.selectedId);
   setItems(found);setError('');
  }catch(e){setError(e instanceof Error?e.message:'تعذر قراءة أرشيف الأدلة المحلي.');}finally{setLoading(false);}},[]);
  useEffect(()=>{void load();void getLocalVisionStatus().then(setModelStatus);},[load]);
