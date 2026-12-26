@@ -111,6 +111,14 @@ export default function AnalysisRoomScreen(){
   ...(incidentType==='OFFSIDE'?{offside:{cameraCalibrationVerified:false,pitchPlaneMappingVerified:false,ballContactMomentVerified:false,secondLastOpponentContextVerified:false,relevantBodyPartsVisible:false,measurementUncertaintyWithinTolerance:false}}:{}),
  }):null;
  const readinessView=describeDecisionReadiness(readiness);
+ const integrityStatus=integrity===true?'passed':integrity===false?'failed':audit==='running'&&pipelinePhase==='verifying'?'running':'pending';
+ const integrityPresentation=integrityStatus==='passed'
+  ?{label:'تم التحقق من سلامة الأدلة',detail:'تمت مطابقة بصمة SHA-256 للفيديو الأصلي وجميع الإطارات المحفوظة مع السجل المحلي.',tone:C.mint}
+  :integrityStatus==='failed'
+   ?{label:'فشل التحقق — الأدلة غير موثوقة',detail:'لم تتطابق بصمة الفيديو أو أحد الإطارات مع السجل المحلي. أُوقف التحليل ولا يجوز استخدام هذه الحزمة للاستنتاج.',tone:C.red}
+   :integrityStatus==='running'
+    ?{label:'جارٍ التحقق من البصمات…',detail:'يُعاد حساب SHA-256 للفيديو الأصلي والإطارات قبل تشغيل أي رصد.',tone:C.cyan}
+    :{label:'لم يبدأ التحقق بعد',detail:'وجود بصمة محفوظة لا يعني أنها تحققت. شغّل الفحص المحلي أولًا؛ لا تُعرض سلامة الأدلة على أنها مؤكدة قبل اكتماله.',tone:C.amber};
  const chooseEvidence=(id:string)=>{if(visionBusy)return;setSelected(id);setAudit('idle');setIntegrity(null);setActiveTimelineFrame(null);frameOffsetsRef.current={};setVisionResults([]);setVisionProgress(0);setSavedAnalysisId(null);setTemporalTrackCount(0);setPerformanceSummary(null);setFailedPhase(null);setError('');};
  const runAutomaticLocalPipeline=async()=>{
   if(!current||visionBusy||audit==='running')return;
@@ -236,6 +244,17 @@ export default function AnalysisRoomScreen(){
      <Text style={{color:incidentType===option.id?C.mint:C.white,fontSize:12,fontWeight:'900'}}>{option.ar}</Text>
      <Text style={{color:C.muted,fontSize:8,fontWeight:'800'}}>{option.en}</Text>
     </TouchableOpacity>)}
+   </View>
+   <View accessibilityLabel="معيار النزاهة وسلامة الأدلة" style={{backgroundColor:'#101B2B',borderColor:integrityPresentation.tone,borderWidth:1,borderRadius:13,padding:13,gap:8}}>
+    <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8}}>
+     <Text style={{color:C.cyan,fontSize:10,fontWeight:'900',letterSpacing:0.7}}>EVIDENCE INTEGRITY / معيار النزاهة</Text>
+     <View style={{backgroundColor:'#0B1422',borderRadius:20,paddingHorizontal:9,paddingVertical:5,borderWidth:1,borderColor:integrityPresentation.tone}}>
+      <Text style={{color:integrityPresentation.tone,fontSize:9,fontWeight:'900'}}>{integrityStatus==='passed'?'VERIFIED':integrityStatus==='failed'?'FAILED':integrityStatus==='running'?'CHECKING':'PENDING'}</Text>
+     </View>
+    </View>
+    <Text style={{color:integrityPresentation.tone,fontSize:14,fontWeight:'900'}}>{integrityPresentation.label}</Text>
+    <Text style={{color:C.white,fontSize:11,lineHeight:18}}>{integrityPresentation.detail}</Text>
+    <Text style={{color:C.muted,fontSize:9,lineHeight:15}}>النطاق: ملف الفيديو الأصلي + كل الإطارات المحفوظة · SHA-256 · تحقق محلي على الجهاز فقط.</Text>
    </View>
    <View style={{backgroundColor:'#0B1422',borderRadius:13,padding:13,gap:7}}>
     <Text style={{color:C.cyan,fontSize:10,fontWeight:'900'}}>EVIDENCE READINESS / حالة الدليل</Text>
