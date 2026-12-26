@@ -5,7 +5,7 @@ on:
   push:
     # Run the protected production build on main and on the active hardening branch.
     # This allows the signed in-place upgrade gate to validate fixes before merge.
-    branches: [main, feat/nova-ref-professional-workspace, feat/nova-ref-guided-incident-review, feat/nova-ref-zero-friction-local-intake, feat/nova-ref-local-only-port-main, feat/local-referee-model-validation-gates]
+    branches: [main, feat/nova-ref-professional-workspace, feat/nova-ref-guided-incident-review, feat/nova-ref-zero-friction-local-intake, feat/nova-ref-local-only-port-main, feat/local-referee-model-validation-gates, fix/production-release-version-2-0-3]
 
 permissions:
   contents: write
@@ -379,7 +379,7 @@ jobs:
           BADGING="$("$AAPT" dump badging "$APK")"
           grep -q "package: name='com.novaref.app'" <<<"$BADGING"
           grep -q "versionCode='$NOVA_REF_VERSION_CODE'" <<<"$BADGING"
-          grep -q "versionName='2.0.2'" <<<"$BADGING"
+          grep -q "versionName='2.0.3'" <<<"$BADGING"
           APK_CERT_SHA256="$(awk -F': ' '/certificate SHA-256 digest:/ {print $NF; exit}' apk-signature-verification.txt | tr -d ':' | tr '[:lower:]' '[:upper:]')"
           AAB_CERT_SHA256="$(keytool -printcert -jarfile "$AAB" | awk '/SHA256:/ {print $2; exit}' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
           if [[ -z "$APK_CERT_SHA256" || -z "$AAB_CERT_SHA256" ]]; then
@@ -392,9 +392,9 @@ jobs:
           fi
           echo "APK and AAB signatures verified against the original NOVA REF upload certificate."
           mkdir -p dist
-          cp "$APK" dist/NOVA-REF-2.0.2-release.apk
-          cp "$AAB" dist/NOVA-REF-2.0.2-production.aab
-          (cd dist && sha256sum NOVA-REF-2.0.2-release.apk NOVA-REF-2.0.2-production.aab > SHA256SUMS.txt)
+          cp "$APK" dist/NOVA-REF-2.0.3-release.apk
+          cp "$AAB" dist/NOVA-REF-2.0.3-production.aab
+          (cd dist && sha256sum NOVA-REF-2.0.3-release.apk NOVA-REF-2.0.3-production.aab > SHA256SUMS.txt)
           ls -lh dist/
           echo "verified=true" >> "$GITHUB_OUTPUT"
 
@@ -473,8 +473,8 @@ jobs:
         with:
           name: nova-ref-android-production-aab
           path: |
-            dist/NOVA-REF-2.0.2-release.apk
-            dist/NOVA-REF-2.0.2-production.aab
+            dist/NOVA-REF-2.0.3-release.apk
+            dist/NOVA-REF-2.0.3-production.aab
             dist/SHA256SUMS.txt
             apk-signature-verification.txt
             aab-signature-verification.txt
