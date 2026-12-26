@@ -291,6 +291,7 @@ export default function AnalysisRoomScreen(){
   {timelineEntries.length>0?<View style={[panel,{borderColor:'#31516C'}]}>
    <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><View style={{gap:3}}><Text style={{color:C.cyan,fontSize:10,fontWeight:'900',letterSpacing:1}}>EVIDENCE TIMELINE / خط الأدلة الزمني</Text><Text style={{color:C.white,fontSize:16,fontWeight:'900'}}>انتقل مباشرة إلى أي إطار</Text></View><Text style={{color:C.muted,fontSize:10}}>{timelineEntries.length} إطار</Text></View>
    <Text style={{color:C.muted,fontSize:10,lineHeight:17}}>الأوقات المعروضة هي أوقات استخراج الإطارات؛ قد تكون مطلوبة وليست توقيتًا فعليًا من مشغل الفيديو. اضغط على أي نقطة للانتقال إلى دليلها.</Text>
+   {visionResults.length===0&&savedAnalysis?<Text style={{color:C.mint,fontSize:9,fontWeight:'900'}}>RESTORED FROM SAVED LOCAL ANALYSIS · {savedAnalysis.id}</Text>:null}
    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8,paddingVertical:4}}>
     {timelineEntries.map(entry=><TouchableOpacity key={entry.key} accessibilityRole="button" accessibilityState={{selected:activeTimelineFrame===entry.key}} onPress={()=>{setActiveTimelineFrame(entry.key);const y=frameOffsetsRef.current[entry.key];if(typeof y==='number')scrollRef.current?.scrollTo({y:Math.max(0,y-18),animated:true});}} style={{minWidth:104,borderWidth:1,borderColor:activeTimelineFrame===entry.key?C.mint:C.line,backgroundColor:activeTimelineFrame===entry.key?'#15302F':'#0B1422',borderRadius:12,padding:10,gap:5}}>
      <Text style={{color:activeTimelineFrame===entry.key?C.mint:C.white,fontSize:11,fontWeight:'900'}}>إطار {entry.index}</Text>
@@ -301,6 +302,18 @@ export default function AnalysisRoomScreen(){
    </ScrollView>
    <View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}><Text style={{color:C.mint,fontSize:9}}>● توقيت فعلي</Text><Text style={{color:C.amber,fontSize:9}}>● توقيت مطلوب</Text><Text style={{color:C.muted,fontSize:9}}>الرصد ليس حكمًا تحكيميًا</Text></View>
   </View>:null}
+  {savedAnalysis&&visionResults.length===0&&activeTimelineFrame?(
+   <View style={[panel,{borderColor:C.mint}]}>
+    <Text style={{color:C.mint,fontWeight:'900'}}>إطار محفوظ من سجل سابق · SAVED FRAME OBSERVATION</Text>
+    {savedAnalysis.frames.filter(frame=>frame.imageFileName===activeTimelineFrame).map(frame=><View key={frame.imageFileName} style={{gap:6}}>
+     <Text style={{color:C.white,fontWeight:'900'}}>الإطار {frame.index} · {frame.timestampSeconds.toFixed(2)} ثانية</Text>
+     <Text style={{color:frame.timestampBasis==='actual'?C.mint:C.amber,fontSize:10}}>{frame.timestampBasis==='actual'?'توقيت فعلي':'توقيت مطلوب'}</Text>
+     <Text style={{color:C.muted,fontSize:10}}>الاستدلال المسجل: {frame.inferenceMs} ms · عدد الرصود العامة: {frame.detections.length}</Text>
+     {frame.detections.length?frame.detections.map((detection,index)=><Text key={index} style={{color:C.white,fontSize:11}}>{detection.label} · {Math.round(detection.score*100)}%</Text>):<Text style={{color:C.muted,fontSize:11}}>لم تُسجل عناصر مرصودة في هذا الإطار.</Text>}
+     <Text style={{color:C.amber,fontSize:9}}>بيانات مستعادة من سجل الرصد المحلي؛ ليست إعادة تشغيل للتحليل أو حكمًا تحكيميًا.</Text>
+    </View>)}
+   </View>
+  ):null}
   {visionResults.map(({frame,result},index)=><View key={frame.imageFileName} onLayout={event=>{frameOffsetsRef.current[frame.imageFileName]=event.nativeEvent.layout.y;}} style={[panel,{borderColor:activeTimelineFrame===frame.imageFileName?C.mint:C.line}]}>
    <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Text style={{color:C.white,fontWeight:'900'}}>الإطار {index+1}</Text><View style={{alignItems:'flex-end',gap:2}}><Text style={{color:C.cyan,fontSize:10,fontWeight:'800'}}>{frame.timestampSeconds.toFixed(2)} ثانية</Text><Text style={{color:frame.timestampBasis==='actual'?C.mint:C.amber,fontSize:8,fontWeight:'800'}}>{frame.timestampBasis==='actual'?'توقيت فعلي من المشغل':'توقيت مطلوب للاستخراج'}</Text></View></View>
    <View style={{width:'100%',aspectRatio:frame.width/frame.height,position:'relative',overflow:'hidden',borderRadius:12,backgroundColor:'#03060B'}}>
