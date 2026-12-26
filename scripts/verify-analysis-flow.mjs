@@ -89,6 +89,16 @@ assert.ok(report.includes('listLocalAnalyses'));
 assert.ok(report.includes('sourceVideoSha256'));
 assert.ok(report.includes('Frame observations'));
 assert.ok(report.includes('REFEREE_MODEL_NOT_VALIDATED'));
+assert.ok(report.includes('incidentReview'), 'Local reports must render the saved incident readiness snapshot.');
+assert.ok(report.includes('NO AUTOMATED REFEREE VERDICT'), 'PDF reports must explicitly state that no automated referee verdict was issued.');
+assert.ok(report.includes('localizeEvidenceRequirement') && report.includes('localizeReadinessReason'), 'PDF reports must explain missing evidence and readiness reasons.');
+assert.ok(report.includes('لم يتم استنتاجها بأثر رجعي'), 'Legacy records without a saved readiness snapshot must not receive invented retrospective assessments.');
+const analysisStore = fs.readFileSync('src/evidence/localAnalysisStore.ts', 'utf8');
+const recordValidation = fs.readFileSync('src/evidence/analysisRecordValidation.mjs', 'utf8');
+assert.ok(analysisStore.includes('incidentReview'), 'New local analysis records must persist incident readiness.');
+assert.ok(analysisStore.includes("verdictPermitted: false") || analysisStore.includes("verdictPermitted:false"), 'Stored readiness must fail closed.');
+assert.ok(recordValidation.includes('INVALID_STORED_INCIDENT_REVIEW'), 'Stored incident readiness must be structurally validated.');
+
 assert.ok(!/(from\s+['"]@\/lib\/supabase|supabase\.(from|functions)|functions\.invoke)/i.test(report));
 assert.ok(caseDetails.includes('geometry_integrity'));
 assert.ok(truthRoom.includes('listLocalEvidence'));
