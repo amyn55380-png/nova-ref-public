@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "fixtureType": "SYNTHETIC_LOGIC_ONLY",
+  "note": "These fixtures test readiness/abstention logic only. They contain no video, frame, player identity, law verdict, or claim of football-domain accuracy.",
+  "scenarios": [
+    {
+      "id": "offside-no-calibration",
+      "incidentType": "OFFSIDE",
+      "overrides": {
+        "offside": null
+      },
+      "expectedStatus": "OFFSIDE_GEOMETRY_NOT_VERIFIABLE",
+      "expectedReason": "OFFSIDE_GEOMETRY_INPUT_MISSING"
+    },
+    {
+      "id": "offside-no-ball-contact",
+      "incidentType": "OFFSIDE",
+      "overrides": {
+        "offside": {
+          "cameraCalibrationVerified": true,
+          "pitchPlaneMappingVerified": true,
+          "ballContactMomentVerified": false,
+          "secondLastOpponentContextVerified": true,
+          "relevantBodyPartsVisible": true,
+          "measurementUncertaintyWithinTolerance": true,
+          "maxPositionUncertaintyPixels": 1,
+          "allowedPositionUncertaintyPixels": 2
+        }
+      },
+      "expectedStatus": "OFFSIDE_GEOMETRY_NOT_VERIFIABLE",
+      "expectedReason": "OFFSIDE_GEOMETRY_REQUIREMENTS_NOT_MET"
+    },
+    {
+      "id": "foul-occluded-view",
+      "incidentType": "FOUL",
+      "overrides": {
+        "unobstructedRelevantView": false
+      },
+      "expectedStatus": "INSUFFICIENT_EVIDENCE"
+    },
+    {
+      "id": "handball-moment-unverified",
+      "incidentType": "HANDBALL",
+      "overrides": {
+        "relevantMomentVerified": false
+      },
+      "expectedStatus": "INSUFFICIENT_EVIDENCE"
+    },
+    {
+      "id": "penalty-no-independent-view",
+      "incidentType": "PENALTY",
+      "overrides": {
+        "independentViewAvailable": false
+      },
+      "expectedStatus": "REFEREE_MODEL_NOT_VALIDATED",
+      "expectedReason": "NO_VALIDATED_INCIDENT_SPECIFIC_MODEL_AVAILABLE"
+    },
+    {
+      "id": "goal-validity-zero-frames",
+      "incidentType": "GOAL_VALIDITY",
+      "overrides": {
+        "usableFrameCount": 0
+      },
+      "expectedStatus": "INSUFFICIENT_EVIDENCE"
+    },
+    {
+      "id": "violent-conduct-model-absent",
+      "incidentType": "VIOLENT_CONDUCT",
+      "overrides": {},
+      "expectedStatus": "REFEREE_MODEL_NOT_VALIDATED",
+      "expectedReason": "NO_VALIDATED_INCIDENT_SPECIFIC_MODEL_AVAILABLE"
+    },
+    {
+      "id": "dogso-timestamps-unverified",
+      "incidentType": "DOGSO",
+      "overrides": {
+        "sourceTimestampsVerified": false
+      },
+      "expectedStatus": "INSUFFICIENT_EVIDENCE"
+    },
+    {
+      "id": "ball-out-model-absent",
+      "incidentType": "BALL_OUT",
+      "overrides": {},
+      "expectedStatus": "REFEREE_MODEL_NOT_VALIDATED",
+      "expectedReason": "NO_VALIDATED_INCIDENT_SPECIFIC_MODEL_AVAILABLE"
+    },
+    {
+      "id": "other-integrity-failed",
+      "incidentType": "OTHER",
+      "overrides": {
+        "sourceIntegrityVerified": false
+      },
+      "expectedStatus": "EVIDENCE_INTEGRITY_FAILED",
+      "expectedReason": "SOURCE_OR_FRAME_INTEGRITY_NOT_VERIFIED"
+    }
+  ]
+}
