@@ -51,9 +51,28 @@ export default function AnalysisRoomScreen(){
  const [performanceSummary,setPerformanceSummary]=useState<ReturnType<typeof summarizeFramePerformance>|null>(null);
  const [incidentType,setIncidentType]=useState<IncidentType>('OFFSIDE');
  const autoRunAttemptedRef=useRef<Set<string>>(new Set());
+ const knownEvidenceIdsRef=useRef<Set<string>|null>(null);
  const cancelRequestedRef=useRef(false);
  const runPipelineRef=useRef<()=>Promise<void>>(async()=>{});
- const load=useCallback(async()=>{try{const found=await listLocalEvidence();setItems(found);setSelected(current=>current&&found.some(x=>x.id===current)?current:found[0]?.id??null);setError('');}catch(e){setError(e instanceof Error?e.message:'تعذر قراءة أرشيف الأدلة المحلي.');}finally{setLoading(false);}},[]);
+ const load=useCallback(async()=>{try{
+  const found=await listLocalEvidence();
+  const known=knownEvidenceIdsRef.current;
+  if(known===null){
+   knownEvidenceIdsRef.current=new Set(found.map(item=>item.id));
+   setSelected(current=>current&&found.some(item=>item.id===current)?current:found[0]?.id??null);
+  }else{
+   const added=found.filter(item=>!known.has(item.id));
+   for(const item of found)known.add(item.id);
+   if(added.length>0){
+    // listLocalEvidence is newest-first; select the newest newly saved case so
+    // the analysis screen automatically starts the clip the user just added.
+    setSelected(added[0].id);
+   }else{
+    setSelected(current=>current&&found.some(item=>item.id===current)?current:found[0]?.id??null);
+   }
+  }
+  setItems(found);setError('');
+ }catch(e){setError(e instanceof Error?e.message:'تعذر قراءة أرشيف الأدلة المحلي.');}finally{setLoading(false);}},[]);
  useEffect(()=>{void load();void getLocalVisionStatus().then(setModelStatus);},[load]);
  useFocusEffect(useCallback(()=>{void load();void getLocalVisionStatus().then(setModelStatus);},[load]));
  const current=items.find(x=>x.id===selected)??null;
