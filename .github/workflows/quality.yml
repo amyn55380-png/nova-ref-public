@@ -26,6 +26,8 @@ jobs:
         run: npm run verify:analysis-flow
       - name: TypeScript check
         run: npm run typecheck
+      - name: Evidence privacy regression tests
+        run: npm run test:privacy
 
   backend:
     runs-on: ubuntu-latest

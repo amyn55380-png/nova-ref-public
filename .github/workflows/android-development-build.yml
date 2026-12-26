@@ -1,6 +1,8 @@
 name: NOVA REF Android DEBUG only (not for release installation)
 
 on:
+  push:
+    branches: [migration/v5-local-evidence]
   workflow_dispatch:
 
 permissions:
@@ -49,6 +51,23 @@ jobs:
 
       - name: Generate clean native Android project
         run: npx expo prebuild --clean --platform android
+
+      # Install this QA build beside the existing production app; never overwrite it.
+      - name: Give the debug build a separate Android application ID
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("android/app/build.gradle")
+          source = path.read_text()
+          build_types = source.index("buildTypes {")
+          debug_block = source.index("debug {", build_types)
+          insertion = debug_block + len("debug {")
+          source = source[:insertion] + '\n            applicationIdSuffix ".debug"' + source[insertion:]
+          path.write_text(source)
+          PY
+          grep -A5 -n 'debug {' android/app/build.gradle | head -8
 
       # A phone-first standalone APK needs its JavaScript bundle embedded.
       - name: Limit native build to Android phones
@@ -111,10 +130,10 @@ jobs:
             exit 1
           fi
           mkdir -p dist
-          cp "$APK_PATH" dist/NOVA-REF-DEBUG-ONLY-NOT-FOR-RELEASE.apk
-          test -s dist/NOVA-REF-DEBUG-ONLY-NOT-FOR-RELEASE.apk
-          unzip -l dist/NOVA-REF-DEBUG-ONLY-NOT-FOR-RELEASE.apk | grep -q 'assets/index.android.bundle' || { echo 'APK is missing the embedded JavaScript bundle; it is not standalone.'; exit 1; }
-          ls -lh dist/NOVA-REF-DEBUG-ONLY-NOT-FOR-RELEASE.apk
+          cp "$APK_PATH" dist/NOVA-REF-TEST-ONLY-com.novaref.app.debug.apk
+          test -s dist/NOVA-REF-TEST-ONLY-com.novaref.app.debug.apk
+          unzip -l dist/NOVA-REF-TEST-ONLY-com.novaref.app.debug.apk | grep -q 'assets/index.android.bundle' || { echo 'APK is missing the embedded JavaScript bundle; it is not standalone.'; exit 1; }
+          ls -lh dist/NOVA-REF-TEST-ONLY-com.novaref.app.debug.apk
 
       - name: Upload Android build diagnostics
         if: always()
@@ -128,7 +147,7 @@ jobs:
       - name: Upload debug-only APK (not for release installation)
         uses: actions/upload-artifact@v7
         with:
-          name: nova-ref-android-debug-only
-          path: dist/NOVA-REF-DEBUG-ONLY-NOT-FOR-RELEASE.apk
+          name: nova-ref-android-test-only
+          path: dist/NOVA-REF-TEST-ONLY-com.novaref.app.debug.apk
           if-no-files-found: error
           retention-days: 7
