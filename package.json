@@ -9,7 +9,9 @@
     "ios": "expo start --ios",
     "typecheck": "tsc --noEmit",
     "doctor": "expo-doctor",
-    "verify:analysis-flow": "node scripts/verify-analysis-flow.mjs"
+    "verify:analysis-flow": "node scripts/verify-analysis-flow.mjs && npm run verify:local-vault",
+    "verify:local-vault": "node scripts/verify-local-vault.mjs",
+    "verify:auth-flow": "node scripts/verify-auth-flow.mjs"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "2.2.0",
@@ -27,7 +29,8 @@
     "react-dom": "19.3.0",
     "expo-print": "~58.0.9",
     "expo-sharing": "~58.0.25",
-    "expo-video": "~58.0.14"
+    "expo-video": "~58.0.14",
+    "nova-ref-media": "file:modules/nova-ref-media"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",

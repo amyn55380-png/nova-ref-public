@@ -1,102 +1,72 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 
+const clientEvidenceScreens = [
+  'app/(tabs)/case.tsx',
+  'app/case/[id].tsx',
+  'app/(tabs)/report.tsx',
+  'app/(tabs)/truth-room.tsx',
+];
+const forbiddenClientPatterns = [
+  /supabase\.storage/,
+  /functions\.invoke\s*\(/,
+  /createSignedUrl\s*\(/,
+  /case-evidence/,
+  /case_analyses/,
+  /case_evidence/,
+  /analysis_runs/,
+  /fetch\s*\(\s*asset\.uri/,
+  /generativelanguage\.googleapis\.com/,
+  /gemini/i,
+];
+
+for (const path of clientEvidenceScreens) {
+  const source = fs.readFileSync(path, 'utf8');
+  for (const pattern of forbiddenClientPatterns) {
+    assert.equal(pattern.test(source), false,
+      `Local-only evidence screen ${path} contains a forbidden remote evidence path: ${pattern}`);
+  }
+}
+
 const intake = fs.readFileSync('app/(tabs)/case.tsx', 'utf8');
-const analysis = fs.readFileSync('supabase/functions/analyze-case/index.ts', 'utf8');
-const report = fs.readFileSync('app/(tabs)/report.tsx', 'utf8');
-const detail = fs.readFileSync('app/case/[id].tsx', 'utf8');
+assert.ok(intake.includes("privacyMode:'local_only'"),
+  'New case drafts must be explicitly marked local-only.');
+assert.ok(intake.includes('لم يصدر حكم') || intake.includes('no decision was issued'),
+  'The intake screen must disclose that no decision is issued while the local engine is pending.');
+assert.ok(intake.includes('AsyncStorage.setItem'),
+  'Case metadata draft must be stored locally.');
 
-const caseInsert = intake.indexOf(".from('referee_cases').insert");
-const evidenceUpload = intake.indexOf(".storage.from('case-evidence').upload");
-const analysisInvoke = intake.indexOf("functions.invoke('analyze-case'");
-assert.ok(caseInsert >= 0 && evidenceUpload > caseInsert && analysisInvoke > evidenceUpload,
-  'A case and its evidence must be persisted before the analysis provider is invoked.');
-assert.equal((intake.match(/probe_only/g) ?? []).length, 0,
-  'The mobile intake flow must not run a Gemini probe that can discard the case before persistence.');
-assert.ok(intake.includes("if(consentToAI&&assets.length>0&&!uploadProblems.length)"),
-  'External AI processing must require explicit consent, at least one selected evidence file, and successful evidence uploads.');
-assert.ok(intake.includes('const blob=await response.blob();const size=blob.size;'),
-  'The mobile upload limit and evidence metadata must use the actual blob byte size, not only picker-reported metadata.');
-assert.ok(intake.includes("else if(!assets.length)setEvidenceNotice("),
-  'A case without media must be saved without queueing an AI job that the backend cannot process.');
-const evidencePreflight = analysis.indexOf('const {data:preflightEvidence,error:preflightEvidenceError}');
-const enqueueRun = analysis.indexOf('.insert({case_id:caseId,user_id:userId,status:"queued"');
-assert.ok(evidencePreflight >= 0 && enqueueRun > evidencePreflight,
-  'The backend must verify evidence exists and is valid before creating a durable analysis job.');
-assert.ok(analysis.includes('No uploaded image or video evidence is attached to this case'),
-  'The backend must reject empty-evidence analysis requests before queueing.');
-assert.ok(detail.includes("if(!evidence.length){setRetryMessage("),
-  'Case-detail retry must be blocked when the case has no attached evidence.');
-assert.ok(detail.includes('grantConsentAndAnalyze') && detail.includes('I consent and start analysis'),
-  'A case saved without external-AI consent must offer a clear, separate consent action before analysis.');
-assert.ok(detail.includes('disabled={retryBusy||consentBusy}'),
-  'Consent submission and retry must not be started concurrently from the case detail screen.');
-const account = fs.readFileSync('app/(tabs)/account.tsx', 'utf8');
-assert.ok(account.includes('handleAgeConfirmationChange') && account.includes('age_confirmed_18_plus:false') && account.includes('professional_use_confirmed:false'),
-  'Turning off the adult/professional attestation must persist its revocation to the authenticated account.');
+const details = fs.readFileSync('app/case/[id].tsx', 'utf8');
+assert.ok(details.includes('لم تُحذف البيانات القديمة من الخادم'),
+  'Legacy cloud data must be disclosed as retained but inaccessible from the app.');
 
-assert.ok(analysis.includes('auth.getUser()'), 'The function must authenticate the user JWT.');
-assert.ok(analysis.includes('verify_nova_ref_analysis_worker_token') && analysis.includes('claim_nova_ref_analysis_job'),
-  'Queue workers must authenticate with the private Vault token and claim durable queue messages.');
-assert.ok(analysis.includes('enqueue_nova_ref_analysis_job') && analysis.includes('complete_nova_ref_analysis_job'),
-  'User requests must enqueue jobs and workers must acknowledge only completed jobs.');
-assert.ok(analysis.includes('archive_nova_ref_analysis_job') && analysis.includes('workerReadCt < 3'),
-  'Failed queue jobs must have bounded retries and an archive path.');
-assert.ok(analysis.includes('queue:"supabase-pgmq"') && !analysis.includes('EdgeRuntime.waitUntil'),
-  'Video analysis must use the durable pgmq queue, not an in-memory background task.');
-assert.ok(analysis.includes('const MODEL_DEFAULT = "gemini-3.8-flash"') && analysis.includes('const model = MODEL_DEFAULT;') && !analysis.includes('Deno.env.get("GEMINI_MODEL")'),
-  'The analysis engine must stay on the free-tier model and must not accept a paid-model override.');
+const geometry = fs.readFileSync('src/vision/geometry-gate.ts', 'utf8');
+assert.ok(geometry.includes('evaluateOffsideGeometryEvidence'),
+  'The geometry evidence gate must be present.');
+assert.ok(geometry.includes("outcome: eligible ? 'eligible_for_review' : 'insufficient_evidence'"),
+  'The geometry gate must fail closed when evidence is incomplete.');
+assert.ok(geometry.includes('أدلة غير كافية للحسم') && geometry.includes('Insufficient evidence to conclude'),
+  'The abstention result must be explicit in Arabic and English.');
+assert.ok(geometry.includes('maxAllowedReprojectionErrorPx') && geometry.includes('standardUncertainty'),
+  'Geometric outputs must carry validated error bounds and uncertainty.');
+assert.ok(geometry.includes('validatedProfileId'),
+  'Geometric conclusions must require a validated model/device profile.');
 
 
-assert.ok(analysis.includes('consent_to_google_gemini !== true'), 'The function must require explicit provider consent.');
-assert.ok(analysis.includes('official_sources.is_active'), 'Only active source records may be considered.');
-assert.ok(analysis.includes('source.edition === requestedEdition') && analysis.includes('["ar","en"].includes(String(p.language))'),
-  'Legal passages must be restricted to the case-selected IFAB edition and Arabic/English language records.');
-assert.ok(analysis.includes('const sourceSnapshot = requestedEdition ? passages') && analysis.includes(': [];'),
-  'Cases without a resolvable law edition must not receive cross-edition legal passages.');
-assert.ok(analysis.includes('treat the English text as authoritative'),
-  'The legal analysis prompt must preserve IFAB English-authoritative wording rules.');
-assert.ok(analysis.includes('content_rights_status') && analysis.includes('ingestion_status === "ready"'),
-  'Unlicensed or non-ready legal sources must be excluded.');
-assert.ok(analysis.includes('verifiedPassages.get(citation.passage_id)'),
-  'Model-generated citation IDs must be checked against the exact verified passage snapshot.');
-assert.ok(analysis.includes('result.confidence="low"') && analysis.includes('result.citations=[]'),
-  'No-source legal analysis must be downgraded and have no verified citations.');
-assert.ok(analysis.includes('official_reference_links=officialReferenceLinks'),
-  'Date-matched IFAB edition links must be exposed separately from licensed passage citations.');
-assert.ok(intake.includes('match_date:matchDate||null') && analysis.includes('caseRow.match_date'),
-  'The actual match date must be persisted and used to select the historical IFAB edition.');
-assert.ok(analysis.includes('source_edition_selection_basis=editionSelectionBasis'),
-  'Reports must disclose whether the IFAB edition was selected by exact match date or provisional season fallback.');
-assert.ok(analysis.includes('ifab-circular-28-2024-en') && analysis.includes('competition_specific_implementation_must_be_verified'),
-  'Pre-July 2024 cases must surface IFAB Circular 28 without assuming early competition adoption.');
-assert.ok(analysis.includes('matchDate >= "2024-03-21" && matchDate < "2024-07-01"'),
-  'Circular 28 must not be shown for matches before its official issue date.');
-assert.ok(analysis.includes('prompt_version:"nova-ref-evidence-fusion-v6",analysis_mode:analysisMode'),
-  'Audit log prompt version must match the saved analysis and report version.');
+const nativeVaultPath = 'modules/nova-ref-media/src/main/java/expo/modules/novarefmedia/NovaRefMediaModule.kt';
+const nativeVault = fs.readFileSync(nativeVaultPath, 'utf8');
+const moduleConfig = JSON.parse(fs.readFileSync('modules/nova-ref-media/expo-module.config.json', 'utf8'));
+const modulePackage = JSON.parse(fs.readFileSync('modules/nova-ref-media/package.json', 'utf8'));
+assert.ok(modulePackage.name === 'nova-ref-media', 'Local Expo module package must be named.');
+assert.ok(moduleConfig.android.modules.includes('expo.modules.novarefmedia.NovaRefMediaModule'),
+  'Android local module must be registered for Expo autolinking.');
+for (const token of ['AndroidKeyStore', 'AES/GCM/NoPadding', 'setKeySize(256)',
+  'CipherOutputStream', 'MessageDigest.getInstance("SHA-256")', 'context().filesDir',
+  'writeManifestAtomically', 'MAX_ASSET_BYTES', 'deleteAsset']) {
+  assert.ok(nativeVault.includes(token), 'Encrypted Android vault missing safeguard: ' + token);
+}
+assert.ok(!nativeVault.includes('Log.'), 'Evidence data must not be logged by the native vault.');
+assert.ok(!nativeVault.includes('http://') && !nativeVault.includes('https://'),
+  'Native evidence vault must not contain network endpoints.');
 
-
-
-assert.ok(analysis.includes('if (result.confidence === "high") result.confidence = "medium"'),
-  'AI-only confidence must be capped until qualified human review.');
-assert.ok(analysis.includes('inconclusive_insufficient_geometry') && analysis.includes('offside_line_verified: false') && analysis.includes('result.measurements = []'),
-  'Offside cases must not emit a conclusive verdict or uncalibrated geometry measurements.');
-assert.ok(report.includes('geometry_integrity') && detail.includes('geometry_integrity?.note_ar'),
-  'Geometry integrity warnings must be visible in the report and case detail screens.');
-
-
-
-assert.ok(report.includes('Evidence Timeline') && report.includes('Legal References') && report.includes('Evidence Index') && report.includes('official_reference_links'),
-  'PDF report must retain evidence timeline, legal references and evidence index.');
-assert.ok(analysis.includes('video_sampling_fps') && analysis.includes('sampled_estimated'),
-  'The saved analysis must disclose the configured video sampling rate and non-frame-accurate timestamp precision.');
-assert.ok(report.includes('video_sampling_note_ar') && report.includes('video_timestamp_precision'),
-  'The PDF report must disclose video sampling and timestamp limitations.');
-assert.ok(report.includes("arr(r.video_filenames).join(', ')||r.video_filename"),
-  'The PDF must display the video filename array actually persisted by the backend.');
-assert.ok(detail.includes('video_sampling_note_ar') && detail.includes('video_sampling_fps'),
-  'The case detail screen must disclose video sampling and timestamp limitations.');
-assert.ok(detail.includes('evidence_integrity') && detail.includes('missing_evidence'),
-  'Case detail must expose evidence integrity and missing-evidence limitations.');
-
-console.log('NOVA REF analysis-flow guardrails: PASS');
+console.log('NOVA REF local-only privacy, geometry, and Android vault guardrails: PASS');
